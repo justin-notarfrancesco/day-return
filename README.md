@@ -1,0 +1,72 @@
+# Day Return
+
+Day trips from New York by train. Pick a day, and see where you can go from Grand Central or Penn
+Station, how long you'd have there, and what the round trip costs.
+
+This is a first version: 16 places on Metro-North, the Long Island Rail Road and NJ Transit.
+
+## Run it
+
+```sh
+npm install
+npm run dev        # http://localhost:4340
+npm test
+npm run check
+npm run build
+npm run timetable  # download the latest schedules (a few seconds)
+```
+
+## How it works
+
+- `scripts/timetable.ts` downloads the MTA's and NJ Transit's schedules, works out every sensible trip (including
+  changes), and writes them to `public/timetable`. The browser only reads those files.
+- `src/lib/router.ts` finds the trips. Changes need 5 minutes unless the railroad lists a tighter one.
+- `src/lib/places.ts` holds the places: best months, notes by season, usual closing days and walks.
+- `src/lib/photos.ts` holds each photo's description, photographer and license. The files are in
+  `public/photos`, cropped from Wikimedia Commons. Keep the credits: most licenses require them.
+- `src/lib/fares.ts` holds the 2026 adult fares, copied by hand from the MTA's and NJ Transit's fare tables.
+
+### Live times
+
+For trips today, the page asks `/api/live` for Metro-North and the LIRR every 30 seconds while it's on screen.
+NJ Transit trips show scheduled times until its developer account is approved.
+
+- `src/lib/live/feed.ts` reads the MTA's live train times and service alerts, and matches trains by
+  the number riders see.
+- `src/lib/live/apply.ts` puts the live times on the day's full timetable (`src/data/network`) and
+  finds the trips again. A canceled express brings up the slower train behind it, and connections use
+  real times.
+- `src/lib/live/fetch.ts` shares one answer between visitors for 15 seconds, and refuses data more
+  than 3 minutes old.
+- A suspension alert overrides the train feed, which can still list those trains as normal.
+- The LIRR replaces a changed train by canceling 450 and adding 450X. The site treats that as the 450.
+- If live times stop, the page says so and goes back to scheduled ones.
+
+`src/lib/live/fixtures` holds the MTA's real feeds from December 24, 2026, when trees were down.
+
+The month starts on the current one, and places that don't suit it are left out unless you ask.
+
+## Before it goes online
+
+- **Schedule a nightly deploy.** Every build downloads the latest schedules, and keeps the last good
+  ones if that fails. The MTA updates them every few days, so the site needs a build each night.
+  Dates past the published schedules use a recent day with the same weekday, marked as a sample.
+- **Check the walking times and place notes in person or with each venue.** Some are estimates.
+- **Check the fares each January and July.**
+
+## The MTA's rules
+
+- Serve the data from this site, never straight from the MTA.
+- Don't say or imply that it's accurate, complete, licensed or endorsed by the MTA.
+- Say when live data was last updated if it could be more than a minute old.
+- Don't use MTA logos, maps or symbols without a license.
+- Terms: https://www.mta.info/developers/terms-and-conditions
+
+## NJ Transit's rules
+
+- Serve the data from this site, never straight from NJ Transit, and stay under 100,000 requests a day.
+- Don't say or imply that it's accurate, complete, timely or licensed by NJ Transit, and don't use its logos.
+- Say that live data may not be real time if it's more than a minute old.
+- The data isn't to be relied on for commercial purposes.
+- Terms: https://developer.njtransit.com/terms/
+- Fares: https://www.njtransit.com/adjustedfares (New York Penn Station chart)

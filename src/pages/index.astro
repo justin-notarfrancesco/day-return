@@ -1,0 +1,43 @@
+---
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-500.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
+import '@fontsource/damion/latin-400.css';
+import '../styles/global.css';
+import { PHOTOS } from '../lib/photos.ts';
+import { PLACES } from '../lib/places.ts';
+import Planner from '../components/Planner.tsx';
+import timetable from '../data/network/index.json';
+
+const updated = new Date(timetable.fetched).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' });
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Day Return: day trips from New York by train</title>
+    <meta name="description" content="Pick a day and see which places you can reach by train from Manhattan, how long you'd have there, and what it costs." />
+    <script is:inline>if (new URLSearchParams(location.search).has('to')) document.documentElement.dataset.view = 'place';</script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <a class="skip" href="#trips">Skip to trips</a>
+    <div class="top"><a href="/">Day Return</a></div>
+    <main>
+      <Planner client:only="react"><p slot="fallback" class="message">Loading trains</p></Planner>
+      <noscript><p class="message">This page needs JavaScript to look up trains.</p></noscript>
+    </main>
+    <footer>
+      <p>Schedules from the MTA and NJ Transit, last updated {updated}. For Metro-North and LIRR trips today, this site also checks the MTA's live train times and service alerts every 30 seconds. NJ Transit times are scheduled, not live. Trains can change without notice, so check the railroad's app before you leave.</p>
+      <p>Fares are for one adult to or from Manhattan, from the MTA's and NJ Transit's 2026 fare tables. This site isn't affiliated with either one.</p>
+      <details>
+        <summary>Photo credits</summary>
+        <p>Photos are from Wikimedia Commons, cropped to fit.</p>
+        <ul>{PLACES.map((p) => { const photo = PHOTOS[p.id]!; return <li>{p.name}: <a href={photo.page}>{photo.by}</a>, <a href={photo.licenseUrl}>{photo.license}</a></li>; })}</ul>
+      </details>
+    </footer>
+  </body>
+</html>

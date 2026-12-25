@@ -1,0 +1,10 @@
+import type { LiveRailroad, Railroad } from './types.ts';
+
+export const RAILROADS: Record<Railroad, { name: string; buy: { label: string; url: string }; app: string }> = {
+  mnr: { name: 'Metro-North', app: 'TrainTime', buy: { label: 'Buy in the TrainTime app', url: 'https://www.mta.info/traintime' } },
+  lirr: { name: 'the LIRR', app: 'TrainTime', buy: { label: 'Buy in the TrainTime app', url: 'https://www.mta.info/traintime' } },
+  njt: { name: 'NJ Transit', app: "NJ Transit's app", buy: { label: 'Buy in the NJ Transit app', url: 'https://www.njtransit.com/tickets/app-and-mobile-tickets' } },
+};
+export const ALL_RAILROADS = Object.keys(RAILROADS) as Railroad[];
+export const LIVE_RAILROADS: LiveRailroad[] = ['mnr', 'lirr'];
+export const hasLive = (railroad: Railroad): railroad is LiveRailroad => (LIVE_RAILROADS as Railroad[]).includes(railroad);

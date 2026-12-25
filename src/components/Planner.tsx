@@ -1,0 +1,312 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PLACES, type Kind } from '../lib/places.ts';
+import { MONTHS, WEEKDAYS, daysIn, holiday, isIso, longDate, monthOf, monthsFrom, newYorkNow, seasonOf, serviceDate, suggestDay, toIso, weekday, yearOf } from '../lib/dates.ts';
+import { fareFor } from '../lib/fares.ts';
+import { photoSet, photoUrl } from '../lib/photos.ts';
+import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railroads.ts';
+import { bestTrip, clock, dueOut, duration, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
+import type { Alert, DayFile, Railroad, TimetableIndex } from '../lib/types.ts';
+import { ButtonRow } from './ButtonRow.tsx';
+import { LiveLine } from './LiveLine.tsx';
+import { Strip } from './Strip.tsx';
+import { TripPage } from './TripPage.tsx';
+import { useLive, useNow } from './useLive.ts';
+
+const KINDS: [Kind | 'any', string][] = [['any', 'Anything'], ['town', 'Towns'], ['water', 'Water'], ['outdoors', 'Outdoors'], ['museum', 'Museums']];
+const SORTS = { stay: 'Most usable time', ride: 'Shortest ride', price: 'Lowest fare' } as const;
+const RIDES = [0, 60, 90, 120, 180];
+const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
+const AFTER = range(360, 720, 30);
+const BY = range(960, 1500, 30);
+
+interface Search {
+  date: string;
+  after: number;
+  by: number;
+  max: number;
+  kind: Kind | 'any';
+  sort: keyof typeof SORTS;
+  all: boolean;
+  to: string;
+  out: string;
+  back: string;
+}
+
+const opened = newYorkNow();
+const months = monthsFrom(opened.date);
+const defaults: Search = { date: suggestDay(yearOf(opened.date), monthOf(opened.date), opened), after: 480, by: 1260, max: 0, kind: 'any', sort: 'stay', all: false, to: '', out: '', back: '' };
+
+function read(): Search {
+  const q = new URLSearchParams(location.search);
+  const number = (name: string, allowed: number[], fallback: number) => (q.has(name) && allowed.includes(+q.get(name)!) ? +q.get(name)! : fallback);
+  const date = q.get('date') ?? '';
+  const end = months.at(-1)!;
+  const kind = q.get('kind') as Kind;
+  const sort = (q.get('sort') ?? '') as Search['sort'];
+  return {
+    date: isIso(date) && date >= opened.date && date <= toIso(end.year, end.month, daysIn(end.year, end.month)) ? date : defaults.date,
+    after: number('after', AFTER, defaults.after),
+    by: number('by', BY, defaults.by),
+    max: number('max', RIDES, 0),
+    kind: KINDS.some(([k]) => k === kind) ? kind : 'any',
+    sort: Object.hasOwn(SORTS, sort) ? sort : 'stay',
+    all: q.get('all') === 'true',
+    to: PLACES.some((p) => p.id === q.get('to')) ? q.get('to')! : '',
+    out: q.get('out') ?? '',
+    back: q.get('back') ?? '',
+  };
+}
+
+function write(search: Search, push: boolean) {
+  const q = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    if (key === 'date' || value !== defaults[key as keyof Search]) q.set(key, String(value));
+  }
+  history[push ? 'pushState' : 'replaceState'](null, '', `?${q}`);
+}
+
+const cache = new Map<string, Promise<unknown>>();
+function load<T>(name: string): Promise<T> {
+  if (!cache.has(name)) {
+    const request = fetch(`/timetable/${name}.json`).then((r) => {
+      if (!r.ok) throw new Error(`Timetable ${name} returned ${r.status}`);
+      return r.json();
+    });
+    request.catch(() => cache.delete(name));
+    cache.set(name, request);
+  }
+  return cache.get(name) as Promise<T>;
+}
+
+export interface Service {
+  date: string;
+  sample: boolean;
+  trains: DayFile;
+  live?: boolean;
+  alerts?: Alert[];
+}
+interface Loaded {
+  for: string;
+  fetched: string;
+  service: Partial<Record<Railroad, Service>>;
+}
+
+export default function Planner() {
+  const [search, setSearch] = useState(read);
+  const now = useNow();
+  const [loaded, setLoaded] = useState<Loaded>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const openedRow = useRef('');
+
+  const { date } = search;
+  const today = date === now.date;
+  const live = useLive(date, now.date);
+  const month = monthOf(date);
+  const season = seasonOf(month);
+  const place = PLACES.find((p) => p.id === search.to);
+
+  const change = (next: Partial<Search>, push = false) => {
+    const merged = { ...search, ...next };
+    write(merged, push);
+    setSearch(merged);
+  };
+
+  useEffect(() => {
+    const back = () => setSearch(read());
+    addEventListener('popstate', back);
+    return () => removeEventListener('popstate', back);
+  }, []);
+
+  useEffect(() => { document.documentElement.dataset.season = season; }, [season]);
+  useEffect(() => { document.documentElement.dataset.view = place ? 'place' : 'list'; }, [place]);
+  useEffect(() => { document.title = place ? `${place.name} by train | Day Return` : 'Day Return: day trips from New York by train'; }, [place]);
+  useEffect(() => {
+    // Coming back from a trip returns keyboard users to the row they opened.
+    if (search.to) { openedRow.current = search.to; scrollTo(0, 0); heading.current?.focus(); }
+    else if (openedRow.current) { document.getElementById(`row-${openedRow.current}`)?.focus(); openedRow.current = ''; }
+  }, [search.to, !!loaded]);
+
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    (async () => {
+      const index = await load<TimetableIndex>('index');
+      const service: Loaded['service'] = {};
+      await Promise.all(ALL_RAILROADS.map(async (railroad) => {
+        const day = serviceDate(date, Object.keys(index.days[railroad]));
+        if (day) service[railroad] = { ...day, trains: await load<DayFile>(index.days[railroad][day.date]!) };
+      }));
+      if (current) setLoaded({ for: date, fetched: index.fetched, service });
+    })().catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [date, attempt]);
+
+  const ready = loaded?.for === date;
+  const service = useMemo(() => {
+    const result: Loaded['service'] = { ...loaded?.service };
+    for (const railroad of LIVE_RAILROADS) {
+      const day = ready ? live[railroad]?.day : undefined;
+      if (day) result[railroad] = { date, sample: false, trains: day.places, live: true, alerts: day.alerts };
+    }
+    return result;
+  }, [loaded, live, ready, date]);
+  // Trains that have already left today are no use to anyone.
+  const after = today ? Math.max(search.after, now.minutes) : search.after;
+
+  const { trips, later, unfit, stopped } = useMemo(() => {
+    const trips: Trip[] = [];
+    const later: typeof PLACES = [];
+    const unfit: typeof PLACES = [];
+    const stopped: typeof PLACES = [];
+    for (const p of PLACES) {
+      if (search.kind !== 'any' && !p.kinds.includes(search.kind)) continue;
+      if (!search.all && !p.months.includes(month)) { later.push(p); continue; }
+      const trains = service[p.railroad]?.trains[p.id];
+      const trip = trains && bestTrip(p, trains, after, search.by);
+      if (!trip && trains?.out.some((j) => j.depart >= after && j.problem?.kind === 'suspended')) stopped.push(p);
+      else if (!trip || (search.max && ride(trip.out) > search.max)) unfit.push(p);
+      else trips.push(trip);
+    }
+    const price = (t: Trip) => fareFor(t.place, date, t.out, t.back).total;
+    trips.sort((a, b) => (search.sort === 'ride' ? ride(a.out) - ride(b.out) : search.sort === 'price' ? price(a) - price(b) : usable(b, date) - usable(a, date)) || ride(a.out) - ride(b.out));
+    return { trips, later, unfit, stopped };
+  }, [service, search, after, month, date]);
+
+  const special = holiday(date);
+  const oldCopy = loaded && Date.now() - Date.parse(loaded.fetched) > 4 * 86_400_000;
+  const sampled = trips.filter((t) => service[t.place.railroad]?.sample).length;
+  const notLive = ALL_RAILROADS.filter((r) => !hasLive(r) && trips.some((t) => t.place.railroad === r));
+  const mixed = sampled > 0 && sampled < trips.length;
+
+  if (failed) {
+    return (
+      <div className="message" role="alert">
+        <h1>The train times didn't load</h1>
+        <p>Check your connection and try again.</p>
+        <button className="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+      </div>
+    );
+  }
+
+  if (place) {
+    return (
+      <TripPage
+        key={place.id + date} heading={heading} place={place} date={date} now={now.minutes} after={after} by={search.by}
+        service={ready ? service[place.railroad] : undefined} loading={!ready} today={today} live={live[place.railroad]} out={search.out} back={search.back}
+        choose={(out, back) => change({ out, back })}
+        close={() => change({ to: '', out: '', back: '' }, true)}
+      />
+    );
+  }
+
+  const chosen = months.find((m) => m.month === month)!;
+  const days = range(chosen === months[0] ? +opened.date.slice(8) : 1, daysIn(chosen.year, month), 1).map((d) => toIso(chosen.year, month, d));
+  // Today's chart starts at this hour, since earlier trains are gone.
+  const start = today ? Math.min(Math.max(search.after, Math.floor(now.minutes / 60) * 60), search.by - 60) : search.after;
+  const ticks = range(Math.ceil(start / 60) * 60, Math.floor(search.by / 60) * 60, 60);
+
+  return (
+    <>
+      <section className="search" aria-label="Plan your day">
+        <h1>Day trips from New York by train</h1>
+        <ButtonRow label="Month" className="months" selected={months.indexOf(chosen)} items={months.map((m) => ({
+          key: `${m.year}-${m.month}`, label: `${MONTHS[m.month - 1]} ${m.year}`, content: MONTHS[m.month - 1]!.slice(0, 3), season: seasonOf(m.month),
+          pick: () => change({ date: suggestDay(m.year, m.month, now) }),
+        }))} />
+        <ButtonRow label="Day" className="days" selected={days.indexOf(date)} items={days.map((iso) => {
+          const day = weekday(iso);
+          return {
+            key: iso, label: longDate(iso), content: <><span>{WEEKDAYS[day]!.slice(0, 2)}</span>{+iso.slice(8)}</>, className: day === 0 || day === 6 ? 'weekend' : undefined,
+            pick: () => change({ date: iso }),
+          };
+        })} />
+        <div className="filters">
+          <label>Leave after
+            <select value={search.after} onChange={(e) => change({ after: +e.target.value })}>{AFTER.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select>
+          </label>
+          <label>Home by
+            <select value={search.by} onChange={(e) => change({ by: +e.target.value })}>{BY.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select>
+          </label>
+          <label>Longest ride
+            <select value={search.max} onChange={(e) => change({ max: +e.target.value })}>{RIDES.map((t) => <option key={t} value={t}>{t ? duration(t) : 'Any length'}</option>)}</select>
+          </label>
+          <label>Looking for
+            <select value={search.kind} onChange={(e) => change({ kind: e.target.value as Search['kind'] })}>{KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
+          </label>
+        </div>
+      </section>
+
+      <section className="results" id="trips" tabIndex={-1} aria-label="Trips" aria-busy={!ready}>
+        <div className="results-head">
+          <div>
+            <h2>{longDate(date)}</h2>
+            <p role="status">{!loaded ? 'Loading trains' : `${trips.length} ${trips.length === 1 ? 'trip fits' : 'trips fit'} your day`}</p>
+          </div>
+          <label>Sort by
+            <select value={search.sort} onChange={(e) => change({ sort: e.target.value as Search['sort'] })}>{Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
+          </label>
+        </div>
+        {today && <LiveLine live={live} railroads={LIVE_RAILROADS} />}
+        {today && notLive.length > 0 && <p className="notice">Trips marked "Scheduled" are on {notLive.map((r) => RAILROADS[r].name).join(' and ')}, and don't show delays or cancellations. Check {notLive.map((r) => RAILROADS[r].app).join(' and ')} before you leave.</p>}
+        {oldCopy && !today && <p className="notice">These schedules haven't been updated in a few days, so recent changes may be missing. Check the railroad's app before you go.</p>}
+        {special && <p className="notice">It's {special}. Metro-North and LIRR fares are off-peak all day, but check that places are open.</p>}
+        {sampled > 0 && <p className="notice"><strong>Sample times.</strong> {mixed ? `The ${MONTHS[month - 1]} timetable isn't out for every line. Trips marked "Sample" use a recent ${WEEKDAYS[weekday(date)]} instead.` : `The timetable for this day isn't out yet, so these trips use a recent ${WEEKDAYS[weekday(date)]}.`}</p>}
+
+        {trips.length > 0 && (
+          <>
+            {trips.some((t) => t.place.venue) && <p className="key"><i aria-hidden="true" />Main attraction closed</p>}
+            <div className="axis" aria-hidden="true">
+              <div>{ticks.map((t) => <span key={t} style={{ left: `${((t - start) / (search.by - start)) * 100}%` }}>{clock(t).replace(':00', '').replace(' AM', 'a').replace(' PM', 'p')}</span>)}</div>
+            </div>
+            <ol className="trips">
+              {trips.map((t, i) => {
+                const hours = hoursNote(t, date);
+                const troubles = ([['out', t.out], ['home', t.back]] as const).flatMap(([way, j]) => {
+                  const status = statusOf(j);
+                  return status?.bad ? [`${clock(dueOut(j))} ${way}: ${status.text}`] : [];
+                });
+                return (
+                  <li key={t.place.id}>
+                    <button id={`row-${t.place.id}`} className="trip" onClick={() => change({ to: t.place.id }, true)}>
+                      <img className="trip-photo" src={photoUrl(t.place.id, 320)} srcSet={photoSet(t.place.id)} sizes="(max-width: 47.99rem) calc(100vw - 2rem), 9rem" width={320} height={213} alt="" loading={i < 3 ? 'eager' : 'lazy'} />
+                      <span className="trip-name">
+                        <strong>{t.place.name}</strong>
+                        <span>{duration(ride(t.out))} ride{t.out.legs.length > 1 && `, ${t.out.legs.length - 1} ${t.out.legs.length === 2 ? 'change' : 'changes'}`}</span>
+                      </span>
+                      <Strip trip={t} date={date} from={start} to={search.by} />
+                      <span className="trip-price"><strong>{money(fareFor(t.place, date, t.out, t.back).total)}</strong><span>round trip</span></span>
+                      <span className="trip-note">
+                        {troubles.length > 0 && <strong className="late">{troubles.join('. ')}</strong>}
+                        {mixed && service[t.place.railroad]?.sample && <em>Sample</em>}
+                        {today && !hasLive(t.place.railroad) && <em>Scheduled</em>}
+                        {t.place.pitch}
+                        {hours && <span className="hours">{hours.text}</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
+        {loaded && trips.length === 0 && (
+          <div className="message">
+            <h3>{today ? 'No trips left that fit today' : 'No trips fit this day'}</h3>
+            <p>{today ? 'Try tomorrow, or a later time home.' : 'Try leaving earlier, getting home later, or allowing a longer ride.'}</p>
+            <button className="button" onClick={() => change({ after: 360, by: 1500, max: 0, kind: 'any' })}>Clear the limits</button>
+          </div>
+        )}
+        {loaded && (later.length > 0 || unfit.length > 0 || stopped.length > 0 || search.all) && (
+          <div className="rest">
+            {later.length > 0 && <p><strong>Better another month:</strong> {later.map((p) => `${p.name} (${p.monthsLabel})`).join(', ')}.</p>}
+            {(later.length > 0 || search.all) && <button className="link" onClick={() => change({ all: !search.all })}>{search.all ? `Only show places that suit ${MONTHS[month - 1]}` : 'Show them anyway'}</button>}
+            {stopped.length > 0 && <p><strong>Not running right now:</strong> {stopped.map((p) => p.name).join(', ')}. Service is suspended.</p>}
+            {unfit.length > 0 && trips.length > 0 && <p><strong>Doesn't fit these times:</strong> {unfit.map((p) => p.name).join(', ')}.</p>}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

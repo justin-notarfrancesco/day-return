@@ -1,0 +1,36 @@
+{
+  "name": "day-return",
+  "type": "module",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "node scripts/timetable.ts --keep && astro build",
+    "check": "astro check",
+    "test": "vitest run",
+    "timetable": "node scripts/timetable.ts"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.11",
+    "@astrojs/vercel": "^12.0.3",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource/damion": "^5.3.1",
+    "astro": "^7.5.3",
+    "protobufjs": "^8.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "fflate": "^0.8.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

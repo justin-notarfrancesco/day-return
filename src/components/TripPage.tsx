@@ -1,0 +1,211 @@
+import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import type { Place } from '../lib/places.ts';
+import { MONTHS, longDate, monthOf, seasonOf } from '../lib/dates.ts';
+import { fareFor } from '../lib/fares.ts';
+import { PHOTOS, photoSet, photoUrl } from '../lib/photos.ts';
+import { hasLive, RAILROADS } from '../lib/railroads.ts';
+import { alertsFor, bestTrip, clock, dueOut, duration, explain, hoursNote, keyOf, lastBack, money, statusOf, TERMINALS } from '../lib/trips.ts';
+import type { Journey } from '../lib/types.ts';
+import { LiveLine } from './LiveLine.tsx';
+import type { Service } from './Planner.tsx';
+import { Strip } from './Strip.tsx';
+import { TrainList } from './TrainList.tsx';
+import type { LiveState } from './useLive.ts';
+
+/** The shortest visit you can pick by hand, in minutes. */
+const TURNAROUND = 30;
+
+interface Props {
+  heading: RefObject<HTMLHeadingElement | null>;
+  place: Place;
+  date: string;
+  today: boolean;
+  now: number;
+  after: number;
+  by: number;
+  service?: Service;
+  live?: LiveState[keyof LiveState];
+  loading: boolean;
+  out: string;
+  back: string;
+  choose: (out: string, back: string) => void;
+  close: () => void;
+}
+
+/** Wide enough for the trip and the train lists side by side. Matches the 64rem layout in the CSS. */
+const WIDE = matchMedia('(min-width: 64rem)');
+const watchWide = (change: () => void) => { WIDE.addEventListener('change', change); return () => WIDE.removeEventListener('change', change); };
+
+export function TripPage({ heading, place, date, today, now, after, by, service, live, loading, out: outKey, back: backKey, choose, close }: Props) {
+  const [shared, setShared] = useState('');
+  const wide = useSyncExternalStore(watchWide, () => WIDE.matches);
+  // The trip on screen stays put while times change around it, so a cancellation is explained
+  // instead of one train quietly turning into another.
+  const [pinned, setPinned] = useState({ out: outKey, back: backKey });
+  useEffect(() => setPinned({ out: outKey, back: backKey }), [outKey, backKey]);
+
+  const trains = service?.trains[place.id];
+  const best = trains && (bestTrip(place, trains, after, by) ?? bestTrip(place, trains, after, 1620));
+  const works = (j: Journey) => !j.problem;
+  // Only offer trains out that still leave a way home.
+  const lastHome = Math.max(0, ...(trains?.back.filter(works).map((j) => j.depart) ?? []));
+  const outs = trains?.out.filter((j) => j.depart >= after && j.arrive + TURNAROUND <= lastHome) ?? [];
+  const out = trains?.out.find((j) => keyOf(j) === pinned.out) ?? best?.out;
+  const returns = out ? trains!.back.filter((j) => j.depart >= Math.max(out.arrive + TURNAROUND, today ? now : 0)) : [];
+  const goodReturns = returns.filter(works);
+  const back = trains?.back.find((j) => keyOf(j) === pinned.back && out && j.depart >= out.arrive) ?? (out && (lastBack(goodReturns, out.arrive, by) ?? goodReturns.at(-1)));
+  useEffect(() => {
+    if (out && back && (pinned.out !== keyOf(out) || pinned.back !== keyOf(back))) setPinned({ out: keyOf(out), back: keyOf(back) });
+  }, [out && keyOf(out), back && keyOf(back)]);
+
+  const month = monthOf(date);
+  const offSeason = !place.months.includes(month);
+  const note = place.notes[seasonOf(month)];
+  const hours = out && back && hoursNote({ place, out, back }, date);
+  const alerts = alertsFor(service?.alerts, place.routes, [out, back].flatMap((j) => j?.legs.flatMap((l) => l.stops) ?? []));
+
+  async function share() {
+    const url = new URL(location.href);
+    // Name the chosen trains, so the link still shows them if the suggested ones change.
+    if (out && back) { url.searchParams.set('out', keyOf(out)); url.searchParams.set('back', keyOf(back)); }
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `${place.name} by train`, url: url.href });
+      else { await navigator.clipboard.writeText(url.href); setShared('Link copied'); }
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') setShared("Couldn't copy. Use the address bar instead.");
+    }
+  }
+
+  const photo = PHOTOS[place.id]!;
+  const top = (
+    <>
+      <button className="link back" onClick={close}>All trips</button>
+      <header className="place" style={{ '--line': place.color } as React.CSSProperties}>
+        <div className="intro">
+          <div className="intro-head">
+            <p className="line">{place.line}</p>
+            <h1 ref={heading} tabIndex={-1}>{place.name}</h1>
+            <p className="pitch">{place.pitch}</p>
+          </div>
+          <figure>
+            <img key={place.id} src={photoUrl(place.id, 640)} srcSet={photoSet(place.id)} sizes="(max-width: 63.99rem) calc(100vw - 2rem), 34rem" width={1280} height={853} alt={photo.alt} fetchPriority="high" />
+            <figcaption>Photo: <a href={photo.page}>{photo.by}</a>, <a href={photo.licenseUrl}>{photo.license}</a>, cropped</figcaption>
+          </figure>
+          <div className="todo">
+            <h2>What to do</h2>
+            <ul>{place.todo.map((t) => <li key={t}>{t}</li>)}</ul>
+          </div>
+        </div>
+        <dl>
+          <div><dt>From the station</dt><dd>{place.walk}</dd></div>
+          <div><dt>Best time to go</dt><dd>{place.monthsLabel}</dd></div>
+          {note && <div><dt>In {MONTHS[month - 1]}</dt><dd>{note}</dd></div>}
+        </dl>
+        <a href={place.link.url}>{place.link.label}</a>
+      </header>
+      {offSeason && <p className="notice">{MONTHS[month - 1]} isn't the best time for {place.name}. Best from {place.monthsLabel.replace(' to ', ' through ')}.</p>}
+      {hours?.warn && <p className="notice">{hours.text}</p>}
+    </>
+  );
+  const news = alerts.length > 0 && (
+    <section className="alerts" aria-label="Service alerts">
+      <h2>From the MTA</h2>
+      <ul>
+        {alerts.map((a) => (
+          <li key={a.title}>
+            {a.detail ? <details><summary>{a.title}</summary><p>{a.detail}</p></details> : a.title}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  const { name: railroad, app, buy } = RAILROADS[place.railroad];
+  const freshness = today && (!hasLive(place.railroad) ? (
+    <p className="notice"><strong>Scheduled times.</strong> This page can't see delays or cancellations on {railroad} yet. Check {app} before you leave.</p>
+  ) : <LiveLine live={live ? { [place.railroad]: live } : {}} railroads={[place.railroad]} />);
+
+  if (!trains || !out || !back) {
+    return (
+      <article className="trip-page">
+        {top}
+        {!loading && freshness}
+        {news}
+        <div className="message" role="status">
+          {loading ? <p>Loading trains</p> : <><h2>No round trip works {today ? 'for the rest of today' : `on ${longDate(date)}`}</h2><p>Go back and try another day{today ? '' : ' or an earlier start'}.</p></>}
+        </div>
+      </article>
+    );
+  }
+
+  const fare = fareFor(place, date, out, back);
+  const stay = back.depart - out.arrive;
+  const next = goodReturns.filter((j) => j.depart > back.depart);
+  const final = goodReturns.at(-1) ?? back;
+  const from = Math.floor((out.depart - 15) / 60) * 60;
+  const to = Math.ceil((back.arrive + 15) / 60) * 60;
+  const broken = !!(out.problem || back.problem);
+  const outLeft = today && out.depart < now;
+
+  // Offer the soonest working train after a broken one, or the last before it if there's none.
+  const instead = (list: Journey[], broken: Journey) => {
+    const working = list.filter(works);
+    return working.find((j) => dueOut(j) >= dueOut(broken)) ?? working.at(-1);
+  };
+  const trouble = (way: 'out' | 'home', journey: Journey, list: Journey[], pick: (j: Journey) => void) => {
+    const status = statusOf(journey);
+    if (!status?.bad) return null;
+    const other = journey.problem && instead(list, journey);
+    return (
+      <div className="notice alarm" role="status">
+        <p><strong>Your train {way}:</strong> {journey.problem ? explain(journey) : `${clock(dueOut(journey))}, ${status.text[0]!.toLowerCase()}${status.text.slice(1)}.`}</p>
+        {journey.problem && !other && <p>No other train works today.</p>}
+        {other && <button className="button" onClick={() => pick(other)}>Switch to the {clock(other.depart)}{other.terminal !== journey.terminal && ` ${way === 'out' ? 'from' : 'to'} ${TERMINALS[other.terminal]}`}</button>}
+      </div>
+    );
+  };
+  const pickOut = (j: Journey) => choose(keyOf(j), !back.problem && back.depart >= j.arrive + TURNAROUND ? keyOf(back) : '');
+  const pickBack = (j: Journey) => choose(keyOf(out), keyOf(j));
+
+  const actions = (
+    <div className="actions">
+      <a className="button" href={buy.url}>{buy.label}</a>
+      <button className="button quiet" onClick={share}>Share this trip</button>
+      <span role="status">{shared}</span>
+    </div>
+  );
+  const strip = <Strip trip={{ place, out, back, stay }} date={date} from={from} to={to} />;
+  const list = { date, now: today ? now : undefined };
+
+  return (
+    <article className="trip-page">
+      {top}
+      <section className="plan" aria-label="Your round trip">
+        <div className="summary">
+          <h2>{longDate(date)}</h2>
+          {freshness}
+          {service!.sample && <p className="notice"><strong>Sample times.</strong> This timetable isn't out yet, so these trains are from {longDate(service!.date)}. Check again closer to the day.</p>}
+          {!outLeft && trouble('out', out, outs, pickOut)}
+          {trouble('home', back, returns, pickBack)}
+          {!broken && strip}
+          {!broken && <dl className="facts">
+            <div><dt>Time there</dt><dd>{duration(stay)}{hours && !hours.warn && <small>{hours.text}{place.venue!.varies && ' Hours can change by season.'}</small>}</dd></div>
+            <div><dt>Fare for one adult</dt><dd>{money(fare.total)}<small>{fare.dayPass ? 'Day Pass, cheaper than two tickets' : `${money(fare.out)} out, ${money(fare.back)} back`}</small></dd></div>
+            <div><dt>If you miss your train home</dt><dd>{next[0] ? clock(next[0].depart) : 'No later train'}<small>{!next[0] ? 'Yours is the last one' : next[0].depart === final.depart ? "That's the last one" : `The last one is ${clock(final.depart)}`}</small></dd></div>
+          </dl>}
+          {wide && actions}
+          {news}
+        </div>
+        <div className="choices">
+          {!wide && (
+            <div className="trip-bar">
+              {broken ? <strong className="late">{out.problem ? `Train out: ${statusOf(out)!.text}` : `Train home: ${statusOf(back)!.text}`}</strong> : <>{strip}<strong>{money(fare.total)}</strong></>}
+            </div>
+          )}
+          <TrainList name="Train out" journeys={outs} chosen={out} pick={pickOut} {...list} />
+          <TrainList name="Train home" journeys={returns} chosen={back} pick={pickBack} late={by} {...list} />
+        </div>
+        {!wide && actions}
+      </section>
+    </article>
+  );
+}
