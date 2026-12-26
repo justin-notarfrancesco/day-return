@@ -4,7 +4,7 @@ import { MONTHS, WEEKDAYS, daysIn, holiday, longDate, monthOf, seasonOf, suggest
 import { fareFor } from '../lib/fares.ts';
 import { photoSet, photoUrl } from '../lib/photos.ts';
 import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railroads.ts';
-import { bestTrip, clock, dueOut, duration, everyMinutes, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
+import { bestThisMonth, bestTrip, clock, dueOut, duration, everyMinutes, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
 import type { Alert, DayFile, Railroad, ScheduleDay } from '../lib/types.ts';
 import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
@@ -17,7 +17,7 @@ import { useLive, useNow } from './useLive.ts';
 
 type Looking = Kind | 'any' | 'subway';
 const KINDS: [Looking, string][] = [['any', 'Anything'], ['town', 'Towns'], ['water', 'Water'], ['outdoors', 'Outdoors'], ['museum', 'Museums'], ['subway', 'Subway trips']];
-const SORTS = { stay: 'Most usable time', ride: 'Shortest ride', price: 'Lowest fare' } as const;
+const SORTS = { best: 'Best this month', stay: 'Most usable time', ride: 'Shortest ride', price: 'Lowest fare' } as const;
 const RIDES = [0, 60, 90, 120, 180];
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
 const AFTER = range(360, 720, 30);
@@ -36,7 +36,7 @@ interface Search {
   back: string;
 }
 
-const defaults: Search = { date: firstDate, after: 480, by: 1260, max: 0, kind: 'any', sort: 'stay', all: false, to: '', out: '', back: '' };
+const defaults: Search = { date: firstDate, after: 480, by: 1260, max: 0, kind: 'any', sort: 'best', all: false, to: '', out: '', back: '' };
 
 function read(): Search {
   const q = new URLSearchParams(location.search);
@@ -49,7 +49,7 @@ function read(): Search {
     by: number('by', BY, defaults.by),
     max: number('max', RIDES, 0),
     kind: KINDS.some(([k]) => k === kind) ? kind : 'any',
-    sort: Object.hasOwn(SORTS, sort) ? sort : 'stay',
+    sort: Object.hasOwn(SORTS, sort) ? sort : defaults.sort,
     all: q.get('all') === 'true',
     to: PLACES.some((p) => p.id === q.get('to')) ? q.get('to')! : '',
     out: q.get('out') ?? '',
@@ -184,7 +184,13 @@ export default function Planner() {
       else trips.push(trip);
     }
     const price = (t: Trip) => fareFor(t.place, date, t.out, t.back).total;
-    trips.sort((a, b) => (search.sort === 'ride' ? ride(a.out) - ride(b.out) : search.sort === 'price' ? price(a) - price(b) : usable(b, date) - usable(a, date)) || ride(a.out) - ride(b.out));
+    const orders: Record<Search['sort'], (a: Trip, b: Trip) => number> = {
+      best: bestThisMonth(date),
+      stay: (a, b) => usable(b, date) - usable(a, date),
+      ride: (a, b) => ride(a.out) - ride(b.out),
+      price: (a, b) => price(a) - price(b),
+    };
+    trips.sort((a, b) => orders[search.sort](a, b) || ride(a.out) - ride(b.out));
     return { trips, later, unfit, stopped };
   }, [service, search, after, month, date, missing]);
 

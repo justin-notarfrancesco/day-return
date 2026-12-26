@@ -1,3 +1,4 @@
+import { monthOf } from './dates.ts';
 import { openMinutes, openOn } from './hours.ts';
 import type { Place } from './places.ts';
 import type { Alert, Journey, Leg, Trains } from './types.ts';
@@ -48,6 +49,18 @@ export function usable({ place, out, back, stay }: Trip, date: string): number {
   const day = openOn(place.venue, date);
   return day.state === 'open' ? openMinutes(day.hours, out.arrive, back.depart) : 0;
 }
+
+/** Less usable time than this and a trip goes below the others in "Best this month". */
+const GOOD_STAY = 180;
+
+/** Whether there's enough to do there, and more of it than time on trains. */
+const worthwhile = (trip: Trip, date: string) => usable(trip, date) >= Math.max(GOOD_STAY, ride(trip.out) + ride(trip.back));
+
+const inSeason = ({ place }: Trip, date: string) => place.months.includes(monthOf(date));
+
+/** Places in season first, then worthwhile trips, then the shortest season, then the most usable time. */
+export const bestThisMonth = (date: string) => (a: Trip, b: Trip): number =>
+  +inSeason(b, date) - +inSeason(a, date) || +worthwhile(b, date) - +worthwhile(a, date) || a.place.months.length - b.place.months.length || usable(b, date) - usable(a, date);
 
 /** What the attraction's hours mean for this trip, in a sentence. */
 export function hoursNote({ place, out, back }: Pick<Trip, 'place' | 'out' | 'back'>, date: string): { text: string; warn: boolean } | undefined {
