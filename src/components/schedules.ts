@@ -1,34 +1,20 @@
-import { daysIn, isIso, monthOf, monthsFrom, newYorkNow, suggestDay, toIso, yearOf } from '../lib/dates.ts';
 import { ALL_RAILROADS } from '../lib/railroads.ts';
 import type { Railroad, ScheduleDay } from '../lib/types.ts';
+import type {} from './early.ts';
+import { dateFrom, request, scheduleUrl } from './request.ts';
 
-// index.astro loads this file directly, so it runs before the planner's own code has downloaded.
-// Keep it small: no React and no places.
+/** Starts with the requests the page made before this code arrived. */
+const cache = new Map<string, Promise<ScheduleDay>>();
+for (const [url, asked] of globalThis.earlySchedules ?? []) keep(url, asked);
 
-export const opened = newYorkNow();
-export const months = monthsFrom(opened.date);
-export const firstDate = suggestDay(yearOf(opened.date), monthOf(opened.date), opened);
-
-/** The date in the page's address, or the suggested one if it's missing or out of range. */
-export function dateFrom(q: URLSearchParams): string {
-  const date = q.get('date') ?? '';
-  const end = months.at(-1)!;
-  return isIso(date) && date >= opened.date && date <= toIso(end.year, end.month, daysIn(end.year, end.month)) ? date : firstDate;
+function keep(url: string, asked: Promise<ScheduleDay>) {
+  cache.set(url, asked);
+  asked.catch(() => cache.delete(url));
 }
 
-/** Longest to wait for one railroad before showing the others without it. */
-const SLOW = 15_000;
-const cache = new Map<string, Promise<ScheduleDay>>();
 export function load(railroad: Railroad, date: string): Promise<ScheduleDay> {
-  const url = `/data/schedule?${new URLSearchParams({ railroad, date })}`;
-  if (!cache.has(url)) {
-    const request = fetch(url, { signal: AbortSignal.timeout(SLOW) }).then((r) => {
-      if (!r.ok) throw new Error(`${url} returned ${r.status}`);
-      return r.json() as Promise<ScheduleDay>;
-    });
-    request.catch(() => cache.delete(url));
-    cache.set(url, request);
-  }
+  const url = scheduleUrl(railroad, date);
+  if (!cache.has(url)) keep(url, request(url));
   return cache.get(url)!;
 }
 

@@ -19,8 +19,6 @@ import Planner from '../components/Planner.tsx';
     <title>Day Return: day trips from New York by train and ferry</title>
     <meta name="description" content="Pick a day and see which places you can reach by train or ferry from Manhattan, how long you'd have there, and what it costs." />
     <script is:inline>if (new URLSearchParams(location.search).has('to')) document.documentElement.dataset.view = 'place';</script>
-    {/* Asks for trains while the planner's code is still downloading. The planner picks up the same requests. */}
-    <script src="../components/schedules.ts"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
