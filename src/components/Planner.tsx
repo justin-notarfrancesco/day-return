@@ -7,6 +7,7 @@ import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railro
 import { bestTrip, clock, dueOut, duration, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
 import type { Alert, DayFile, Railroad, TimetableIndex } from '../lib/types.ts';
 import { ButtonRow } from './ButtonRow.tsx';
+import { LineKey } from './LineKey.tsx';
 import { LiveLine } from './LiveLine.tsx';
 import { Strip } from './Strip.tsx';
 import { TripPage } from './TripPage.tsx';
@@ -256,6 +257,7 @@ export default function Planner() {
 
         {trips.length > 0 && (
           <>
+            <LineKey trips={trips} />
             {trips.some((t) => t.place.venue) && <p className="key"><i aria-hidden="true" />Main attraction closed</p>}
             <div className="axis" aria-hidden="true">
               <div>{ticks.map((t) => <span key={t} style={{ left: `${((t - start) / (search.by - start)) * 100}%` }}>{clock(t).replace(':00', '').replace(' AM', 'a').replace(' PM', 'p')}</span>)}</div>
@@ -273,6 +275,7 @@ export default function Planner() {
                       <img className="trip-photo" src={photoUrl(t.place.id, 320)} srcSet={photoSet(t.place.id)} sizes="(max-width: 47.99rem) calc(100vw - 2rem), 9rem" width={320} height={213} alt="" loading={i < 3 ? 'eager' : 'lazy'} />
                       <span className="trip-name">
                         <strong>{t.place.name}</strong>
+                        <span>{t.place.line}</span>
                         <span>{duration(ride(t.out))} ride{t.out.legs.length > 1 && `, ${t.out.legs.length - 1} ${t.out.legs.length === 2 ? 'change' : 'changes'}`}</span>
                       </span>
                       <Strip trip={t} date={date} from={start} to={search.by} />
