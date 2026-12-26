@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PLACES, type Kind } from '../lib/places.ts';
-import { MONTHS, WEEKDAYS, daysIn, holiday, isIso, longDate, monthOf, monthsFrom, newYorkNow, seasonOf, suggestDay, toIso, weekday, yearOf } from '../lib/dates.ts';
+import { MONTHS, WEEKDAYS, daysIn, holiday, longDate, monthOf, seasonOf, suggestDay, toIso, weekday } from '../lib/dates.ts';
 import { fareFor } from '../lib/fares.ts';
 import { photoSet, photoUrl } from '../lib/photos.ts';
 import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railroads.ts';
@@ -9,6 +9,7 @@ import type { Alert, DayFile, Railroad, ScheduleDay } from '../lib/types.ts';
 import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
 import { LiveLine } from './LiveLine.tsx';
+import { dateFrom, firstDate, load, loadEarly, months, opened } from './schedules.ts';
 import { Strip } from './Strip.tsx';
 import { TrainLoader } from './TrainLoader.tsx';
 import { TripPage } from './TripPage.tsx';
@@ -35,19 +36,15 @@ interface Search {
   back: string;
 }
 
-const opened = newYorkNow();
-const months = monthsFrom(opened.date);
-const defaults: Search = { date: suggestDay(yearOf(opened.date), monthOf(opened.date), opened), after: 480, by: 1260, max: 0, kind: 'any', sort: 'stay', all: false, to: '', out: '', back: '' };
+const defaults: Search = { date: firstDate, after: 480, by: 1260, max: 0, kind: 'any', sort: 'stay', all: false, to: '', out: '', back: '' };
 
 function read(): Search {
   const q = new URLSearchParams(location.search);
   const number = (name: string, allowed: number[], fallback: number) => (q.has(name) && allowed.includes(+q.get(name)!) ? +q.get(name)! : fallback);
-  const date = q.get('date') ?? '';
-  const end = months.at(-1)!;
   const kind = q.get('kind') as Looking;
   const sort = (q.get('sort') ?? '') as Search['sort'];
   return {
-    date: isIso(date) && date >= opened.date && date <= toIso(end.year, end.month, daysIn(end.year, end.month)) ? date : defaults.date,
+    date: dateFrom(q),
     after: number('after', AFTER, defaults.after),
     by: number('by', BY, defaults.by),
     max: number('max', RIDES, 0),
@@ -66,22 +63,6 @@ function write(search: Search, push: boolean) {
     if (key === 'date' || value !== defaults[key as keyof Search]) q.set(key, String(value));
   }
   history[push ? 'pushState' : 'replaceState'](null, '', `?${q}`);
-}
-
-/** Longest to wait for one railroad before showing the others without it. */
-const SLOW = 15_000;
-const cache = new Map<string, Promise<ScheduleDay>>();
-function load(railroad: Railroad, date: string): Promise<ScheduleDay> {
-  const url = `/data/schedule?${new URLSearchParams({ railroad, date })}`;
-  if (!cache.has(url)) {
-    const request = fetch(url, { signal: AbortSignal.timeout(SLOW) }).then((r) => {
-      if (!r.ok) throw new Error(`${url} returned ${r.status}`);
-      return r.json() as Promise<ScheduleDay>;
-    });
-    request.catch(() => cache.delete(url));
-    cache.set(url, request);
-  }
-  return cache.get(url)!;
 }
 
 export interface Service {
@@ -105,6 +86,8 @@ export default function Planner() {
   const [search, setSearch] = useState(read);
   const now = useNow();
   const [loaded, setLoaded] = useState<Loaded>();
+  /** The open trip's own railroad, so its page doesn't wait for the others. */
+  const [own, setOwn] = useState<{ for: string; railroad: Railroad; day: ScheduleDay }>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -116,6 +99,8 @@ export default function Planner() {
   const month = monthOf(date);
   const season = seasonOf(month);
   const place = PLACES.find((p) => p.id === search.to);
+  const early = own?.for === date && own.railroad === place?.railroad ? own : undefined;
+  const shown = !!loaded || !!early;
 
   const change = (next: Partial<Search>, push = false) => {
     const merged = { ...search, ...next };
@@ -135,8 +120,11 @@ export default function Planner() {
   useEffect(() => {
     // Coming back from a trip returns keyboard users to the row they opened.
     if (search.to) { openedRow.current = search.to; scrollTo(0, 0); heading.current?.focus(); }
-    else if (openedRow.current) { document.getElementById(`row-${openedRow.current}`)?.focus(); openedRow.current = ''; }
-  }, [search.to, !!loaded]);
+    else if (openedRow.current) {
+      const row = document.getElementById(`row-${openedRow.current}`);
+      if (row) { row.focus(); openedRow.current = ''; }
+    }
+  }, [search.to, shown]);
 
   useEffect(() => {
     let current = true;
@@ -152,6 +140,15 @@ export default function Planner() {
     return () => { current = false; };
   }, [date, attempt]);
 
+  useEffect(() => {
+    const railroad = place?.railroad;
+    if (!railroad) return;
+    let current = true;
+    // The effect above shares this request, and reports it if it fails.
+    load(railroad, date).then((day) => { if (current) setOwn({ for: date, railroad, day }); }, () => {});
+    return () => { current = false; };
+  }, [place?.railroad, date, attempt]);
+
   // The footer is part of the static page, so the date is filled in once it's known.
   useEffect(() => {
     const updated = document.getElementById('updated');
@@ -161,13 +158,13 @@ export default function Planner() {
   const ready = loaded?.for === date;
   const missing = (ready && loaded.missing) || NONE;
   const service = useMemo(() => {
-    const result: Loaded['service'] = { ...loaded?.service };
+    const result: Loaded['service'] = { ...loaded?.service, ...(early ? { [early.railroad]: early.day } : {}) };
     for (const railroad of LIVE_RAILROADS) {
-      const day = ready ? live[railroad]?.day : undefined;
+      const day = ready || early?.railroad === railroad ? live[railroad]?.day : undefined;
       if (day) result[railroad] = { date, sample: false, trains: day.places, live: true, alerts: day.alerts };
     }
     return result;
-  }, [loaded, live, ready, date]);
+  }, [loaded, early, live, ready, date]);
   // Trains that have already left today are no use to anyone.
   const after = today ? Math.max(search.after, now.minutes) : search.after;
 
@@ -197,7 +194,7 @@ export default function Planner() {
   const notLive = ALL_RAILROADS.filter((r) => !hasLive(r) && trips.some((t) => t.place.railroad === r));
   const mixed = sampled > 0 && sampled < trips.length;
 
-  if (failed || (place && missing.includes(place.railroad))) {
+  if (!early && (failed || (place && missing.includes(place.railroad)))) {
     return (
       <div className="message" role="alert">
         <h1>The train times didn't load</h1>
@@ -211,7 +208,7 @@ export default function Planner() {
     return (
       <TripPage
         key={place.id + date} heading={heading} place={place} date={date} now={now.minutes} after={after} by={search.by}
-        service={ready ? service[place.railroad] : undefined} loading={!ready} today={today} live={live[place.railroad]} out={search.out} back={search.back}
+        service={ready || early ? service[place.railroad] : undefined} loading={!ready && !early} today={today} live={live[place.railroad]} out={search.out} back={search.back}
         choose={(out, back) => change({ out, back })}
         close={() => change({ to: '', out: '', back: '' }, true)}
       />
@@ -230,13 +227,13 @@ export default function Planner() {
         <h1>Day trips from New York by train</h1>
         <ButtonRow label="Month" className="months" selected={months.indexOf(chosen)} items={months.map((m) => ({
           key: `${m.year}-${m.month}`, label: `${MONTHS[m.month - 1]} ${m.year}`, content: MONTHS[m.month - 1]!.slice(0, 3), season: seasonOf(m.month),
-          pick: () => change({ date: suggestDay(m.year, m.month, now) }),
+          pick: () => change({ date: suggestDay(m.year, m.month, now) }), soon: () => loadEarly(suggestDay(m.year, m.month, now)),
         }))} />
         <ButtonRow label="Day" className="days" selected={days.indexOf(date)} items={days.map((iso) => {
           const day = weekday(iso);
           return {
             key: iso, label: longDate(iso), content: <><span>{WEEKDAYS[day]!.slice(0, 2)}</span>{+iso.slice(8)}</>, className: day === 0 || day === 6 ? 'weekend' : undefined,
-            pick: () => change({ date: iso }),
+            pick: () => change({ date: iso }), soon: () => loadEarly(iso),
           };
         })} />
         <div className="filters">

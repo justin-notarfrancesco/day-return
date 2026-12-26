@@ -31,6 +31,7 @@ npm run build
 - `src/lib/places.ts` holds the places: best months, notes by season, usual closing days and walks.
 - `src/lib/photos.ts` holds each photo's description, photographer and license. The files are in
   `public/photos`, cropped from Wikimedia Commons. Keep the credits: most licenses require them.
+  Browsers keep photos for a week, so a replaced file can take that long to reach repeat visitors.
 - `src/lib/fares.ts` holds the 2026 adult fares, copied by hand from the MTA's and NJ Transit's fare tables.
 
 ### The subway
