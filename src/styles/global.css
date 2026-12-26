@@ -73,7 +73,8 @@ select { min-height: 2.75rem; padding: 0 0.625rem; border: 1px solid var(--ink);
 .axis div { grid-column: 3; position: relative; height: 1.5rem; }
 .axis span { position: absolute; transform: translateX(-50%); }
 .trip { width: 100%; padding: 1rem 0; border: 0; border-top: 1px solid var(--ink); background: none; text-align: left; align-items: start; }
-.trip:hover { background: rgb(255 255 255 / 0.5); }
+/* The shadows carry the hover 1rem past each side, so the photo and price get room but stay in line with the page. */
+.trip:hover { --hover: rgb(255 255 255 / 0.5); background: var(--hover); box-shadow: -1rem 0 var(--hover), 1rem 0 var(--hover); }
 .trip-name, .trip-price { display: grid; }
 .trip-name strong { font: 700 1.5rem/1.15 var(--display); }
 .trip-name span, .trip-price span { font-size: 0.9375rem; color: var(--soft); }
