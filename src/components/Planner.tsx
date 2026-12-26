@@ -9,6 +9,7 @@ import type { Alert, DayFile, Railroad, ScheduleDay } from '../lib/types.ts';
 import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
 import { LiveLine } from './LiveLine.tsx';
+import { NearEnd } from './NearEnd.tsx';
 import { dateFrom, firstDate, load, loadEarly, months, opened } from './schedules.ts';
 import { Strip } from './Strip.tsx';
 import { TrainLoader } from './TrainLoader.tsx';
@@ -18,6 +19,8 @@ import { useLive, useNow } from './useLive.ts';
 type Looking = Kind | 'any' | 'subway';
 const KINDS: [Looking, string][] = [['any', 'Anything'], ['town', 'Towns'], ['water', 'Water'], ['outdoors', 'Outdoors'], ['museum', 'Museums'], ['subway', 'Subway trips']];
 const SORTS = { best: 'Best this month', stay: 'Most usable time', ride: 'Shortest ride', price: 'Lowest fare' } as const;
+/** How many trips to show at first, and to add each time someone nears the end of the list. */
+const BATCH = 6;
 const RIDES = [0, 60, 90, 120, 180];
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
 const AFTER = range(360, 720, 30);
@@ -90,6 +93,7 @@ export default function Planner() {
   const [own, setOwn] = useState<{ for: string; railroad: Railroad; day: ScheduleDay }>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [count, setCount] = useState(BATCH);
   const heading = useRef<HTMLHeadingElement>(null);
   const openedRow = useRef('');
 
@@ -194,6 +198,10 @@ export default function Planner() {
     return { trips, later, unfit, stopped };
   }, [service, search, after, month, date, missing]);
 
+  // Keeps the open trip's row in the list, so closing the trip can return to it.
+  const openRow = trips.findIndex((t) => t.place.id === search.to);
+  useEffect(() => { setCount((c) => Math.max(c, openRow + 1)); }, [openRow]);
+
   const special = holiday(date);
   const oldCopy = loaded && Date.now() - loaded.checked > 4 * 86_400_000;
   const sampled = trips.filter((t) => service[t.place.railroad]?.sample).length;
@@ -283,7 +291,7 @@ export default function Planner() {
               <div>{ticks.map((t) => <span key={t} style={{ left: `${((t - start) / (search.by - start)) * 100}%` }}>{clock(t).replace(':00', '').replace(' AM', 'a').replace(' PM', 'p')}</span>)}</div>
             </div>
             <ol className="trips">
-              {trips.map((t, i) => {
+              {trips.slice(0, count).map((t, i) => {
                 const hours = hoursNote(t, date);
                 const troubles = ([['out', t.out], ['home', t.back]] as const).flatMap(([way, j]) => {
                   const status = statusOf(j);
@@ -313,6 +321,7 @@ export default function Planner() {
                 );
               })}
             </ol>
+            {count < trips.length && <NearEnd key={count} more={() => setCount(count + BATCH)} />}
             <LineKey trips={trips} />
           </>
         )}

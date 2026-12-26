@@ -2,7 +2,7 @@ import { PLACES } from '../lib/places.ts';
 import { ALL_RAILROADS, RAILROADS } from '../lib/railroads.ts';
 import type { Trip } from '../lib/trips.ts';
 
-/** Which train line each bar color stands for, by railroad. Lists only the lines on screen. */
+/** Which train line each bar color stands for, by railroad. Lists only the lines these trips use. */
 export function LineKey({ trips }: { trips: Trip[] }) {
   const shown = new Set(trips.map((t) => t.place.line));
   const groups = ALL_RAILROADS.map((railroad) => ({
