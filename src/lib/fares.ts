@@ -15,6 +15,8 @@ export const FARES: Record<Railroad, Record<number, [number, number, number]>> =
   // NJ Transit, effective July 1, 2026. One price all day, and a round trip is two one-ways.
   // Zones are from its New York Penn Station fare chart, which lists Princeton apart from them (0 here).
   njt: { 0: [21.6, 21.6, 43.2], 18: [19.5, 19.5, 39], 21: [19.75, 19.75, 39.5], 23: [20.35, 20.35, 40.7] },
+  // Subway, effective January 4, 2026. One price everywhere, all day.
+  subway: { 0: [3, 3, 6] },
 };
 
 export interface Fare {

@@ -62,8 +62,16 @@ export function hoursNote({ place, out, back }: Pick<Trip, 'place' | 'out' | 'ba
   return minutes ? { text: `${hours}, so for ${duration(minutes)} of your time there.`, warn: false } : { text: `${hours}, which misses this trip.`, warn: true };
 }
 
+/** How often trains leave around a time, or nothing when there are too few to say. */
+export function everyMinutes(journeys: Journey[], around: number): number | undefined {
+  const near = journeys.map((j) => j.depart).filter((d) => Math.abs(d - around) <= 45);
+  if (near.length < 3) return undefined;
+  const gap = (near.at(-1)! - near[0]!) / (near.length - 1);
+  return gap > 12 ? Math.round(gap / 5) * 5 : Math.max(2, Math.round(gap));
+}
+
 export const money = (n: number) => `$${n.toFixed(2)}`;
-export const TERMINALS = { gct: 'Grand Central', penn: 'Penn Station' } as const;
+export const TERMINALS = { gct: 'Grand Central', penn: 'Penn Station', herald: 'Herald Square' } as const;
 
 /** When the first train was due to leave, whether or not it's on time. */
 export const dueOut = (j: Journey) => j.legs[0]!.planned?.[0] ?? j.depart;

@@ -2,7 +2,7 @@ import { handleSchedule } from '@vercel/schedules';
 import { ALL_RAILROADS } from '../src/lib/railroads.ts';
 import { refresh } from '../src/lib/schedule/refresh.ts';
 
-/** Runs once a day (see vercel.json). It has no public address: only Vercel's scheduler can start it. */
+/** Runs four times a day (see vercel.json), because the subway's track work changes often. It has no public address: only Vercel's scheduler can start it. */
 export const POST = handleSchedule(async () => {
   // Each railroad saves on its own, so one failing doesn't hold back the others.
   const results = await Promise.allSettled(ALL_RAILROADS.map((railroad) => refresh(railroad)));

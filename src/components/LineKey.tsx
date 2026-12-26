@@ -13,7 +13,7 @@ export function LineKey({ trips }: { trips: Trip[] }) {
     <dl className="line-key" aria-label="Bar colors by train line">
       {groups.map(({ railroad, lines }) => (
         <div key={railroad}>
-          <dt>{RAILROADS[railroad].name.replace(/^the /, '')}</dt>
+          <dt>{RAILROADS[railroad].name.replace(/^the /, '').replace(/^s/, 'S')}</dt>
           {lines.map(([line, color]) => <dd key={line}><i style={{ background: color }} aria-hidden="true" />{line}</dd>)}
         </div>
       ))}

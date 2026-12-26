@@ -9,7 +9,7 @@
   },
   "schedules": {
     "refresh-schedules": {
-      "schedule": "30 4 * * *",
+      "schedule": "30 4,10,16,22 * * *",
       "timezone": "America/New_York",
       "function": "api/refresh-schedules"
     }

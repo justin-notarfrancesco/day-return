@@ -1,5 +1,5 @@
 import type { Hours, Venue } from './hours.ts';
-import type { Railroad } from './types.ts';
+import type { Railroad, Terminal } from './types.ts';
 
 export type Kind = 'water' | 'outdoors' | 'town' | 'museum';
 export type Season = 'winter' | 'spring' | 'summer' | 'fall';
@@ -25,6 +25,15 @@ export interface Place {
   walk: string;
   /** The main attraction, when the trip depends on it being open. */
   venue?: Venue;
+  /** For places reached by subway. Every trip starts at one station, so they're easy to compare. */
+  subway?: {
+    terminal: Terminal;
+    /** Station ids. More than one when the MTA's data splits a station in two. */
+    from: string[];
+    to: string;
+    /** Where to change trains, when there's no direct one. */
+    change?: string;
+  };
   link: { label: string; url: string };
 }
 
@@ -34,6 +43,7 @@ const h = (open: number, close: number): Hours => [open * 60, close * 60];
 
 const HUDSON = { railroad: 'mnr', line: 'Hudson Line', routes: ['1'] as string[], color: '#00843D' } as const;
 const NEW_HAVEN = { railroad: 'mnr', line: 'New Haven Line', routes: ['3'] as string[], color: '#D6002F' } as const;
+const SUBWAY = { railroad: 'subway', zone: 0, routes: [] as string[] } as const;
 const COAST = { railroad: 'njt', line: 'North Jersey Coast Line', routes: ['11', '12'] as string[], color: '#0077A8' } as const;
 
 export const PLACES: Place[] = [
@@ -324,5 +334,108 @@ export const PLACES: Place[] = [
     notes: { winter: 'Too cold for the beach. Check what is open on the boardwalk.' },
     walk: 'About 10 to 15 minutes to the boardwalk.',
     link: { label: 'NJ Transit shore guide', url: 'https://www.njtransit.com/shore' },
+  },
+  {
+    id: 'coney-island', name: 'Coney Island', stopId: 'D43', ...SUBWAY, line: 'D, F, N or Q train', color: '#B8500A',
+    subway: { terminal: 'herald', from: ['D17', 'R17'], to: 'D43' },
+    kinds: ['water'], months: [4, 5, 6, 7, 8, 9, 10], monthsLabel: 'April to October',
+    pitch: "A free ocean beach and a long boardwalk, with a wooden roller coaster and a giant Ferris wheel beside it.",
+    todo: [
+      "Ride the Cyclone, a wooden roller coaster from 1927, and the Wonder Wheel.",
+      "Walk the boardwalk, and swim in summer.",
+      "Eat a hot dog at the original Nathan's Famous.",
+      "See the sharks at the New York Aquarium.",
+    ],
+    notes: {
+      spring: 'The rides usually open on weekends from around Palm Sunday.',
+      summer: 'The beach is free. Lifeguards work 10:00 AM to 6:00 PM from Memorial Day weekend to mid-September.',
+      fall: 'The rides run on a shorter schedule and close around Halloween.',
+      winter: 'The rides are closed. The aquarium and the boardwalk are open.',
+    },
+    walk: 'About 5 minutes to the boardwalk.',
+    link: { label: 'Luna Park hours and tickets', url: 'https://www.lunaparknyc.com' },
+  },
+  {
+    id: 'rockaway-beach', name: 'Rockaway Beach', stopId: 'H13', ...SUBWAY, line: 'A train and shuttle', color: '#2850AD',
+    subway: { terminal: 'penn', from: ['A28'], to: 'H13', change: 'H04' },
+    kinds: ['water'], months: [6, 7, 8, 9], monthsLabel: 'June to September',
+    pitch: "An ocean beach with a wide boardwalk and real surf, for the price of a subway ride.",
+    todo: [
+      "Swim, or lie on miles of free beach.",
+      "Watch the surfers, whose beach starts around Beach 92nd Street.",
+      "Walk or bike the boardwalk.",
+    ],
+    notes: {
+      summer: 'The beach is free. Lifeguards work 10:00 AM to 6:00 PM from Memorial Day weekend to mid-September.',
+      fall: 'Swimming ends in mid-September. The boardwalk stays open.',
+      winter: 'Boardwalk only, and it gets windy.',
+    },
+    walk: 'About 5 minutes to the boardwalk from Beach 98 St.',
+    link: { label: 'Rockaway Beach and Boardwalk', url: 'https://www.nycgovparks.org/parks/rockaway-beach-and-boardwalk' },
+  },
+  {
+    id: 'cloisters', name: 'The Cloisters', stopId: 'A05', ...SUBWAY, line: 'A train', color: '#2850AD',
+    subway: { terminal: 'penn', from: ['A28'], to: 'A05' },
+    kinds: ['museum', 'outdoors'], months: ALL, monthsLabel: 'All year',
+    pitch: "A museum of medieval art built from pieces of real monasteries, on a hill above the Hudson.",
+    todo: [
+      "See the Unicorn Tapestries.",
+      "Sit in the cloister gardens.",
+      "Walk through Fort Tryon Park for the river views.",
+    ],
+    notes: {
+      winter: 'The museum is indoors, and the bare trees open up the river view.',
+      spring: 'The Heather Garden in Fort Tryon Park is in bloom.',
+      fall: 'A good place to see the leaves without leaving the city.',
+    },
+    walk: 'About 10 minutes through Fort Tryon Park from 190 St.',
+    venue: {
+      name: 'The museum', week: [h(10, 17), h(10, 17), h(10, 17), null, h(10, 17), h(10, 17), h(10, 17)],
+      except: {
+        '01-01': { name: "New Year's Day", hours: null },
+        thanksgiving: { name: 'Thanksgiving Day', hours: null },
+        '12-25': { name: 'Christmas Day', hours: null },
+        '2027-05-03': { name: 'the first Monday in May', hours: null },
+      },
+      source: 'https://www.metmuseum.org/plan-your-visit/met-cloisters', checked: '2026-12-25',
+    },
+    link: { label: 'The Met Cloisters', url: 'https://www.metmuseum.org/plan-your-visit/met-cloisters' },
+  },
+  {
+    id: 'flushing', name: 'Flushing', stopId: '701', ...SUBWAY, line: '7 train', color: '#9A2A90',
+    subway: { terminal: 'gct', from: ['723'], to: '701' },
+    kinds: ['town'], months: ALL, monthsLabel: 'All year',
+    pitch: "One of the city's biggest Chinatowns, with dumplings, noodles and bakeries in every direction.",
+    todo: [
+      "Eat your way around the food court under New World Mall.",
+      "Try a few dumpling shops along Main Street and share plates.",
+      "Walk to the Queens Botanical Garden, about 15 minutes down Main Street.",
+    ],
+    notes: { winter: 'Lunar New Year, in late January or February, is the liveliest time to go.' },
+    walk: 'You come up right on Main Street.',
+    link: { label: "The MTA's Flushing food guide", url: 'https://away.mta.info/articles/flushing-queens-nyc-chinatown-food-guide/' },
+  },
+  {
+    id: 'brooklyn-museum', name: 'Brooklyn Museum', stopId: '238', ...SUBWAY, line: '2 or 3 train', color: '#D6002F',
+    subway: { terminal: 'penn', from: ['128'], to: '238' },
+    kinds: ['museum', 'outdoors'], months: ALL, monthsLabel: 'All year',
+    pitch: "A grand art museum with the Brooklyn Botanic Garden and Prospect Park right behind it.",
+    todo: [
+      "See the ancient Egyptian collection and The Dinner Party.",
+      "Walk through the Brooklyn Botanic Garden next door.",
+      "Cross into Prospect Park for the Long Meadow.",
+    ],
+    notes: { winter: 'The museum makes it a good cold-day trip.', spring: 'Cherry blossoms usually peak at the garden in late April.' },
+    walk: 'The station is at the front door.',
+    venue: {
+      name: 'The museum', week: [h(11, 18), null, null, h(11, 18), h(11, 18), h(11, 18), h(11, 18)],
+      except: {
+        '01-01': { name: "New Year's Day", hours: null },
+        thanksgiving: { name: 'Thanksgiving Day', hours: null },
+        '12-25': { name: 'Christmas Day', hours: null },
+      },
+      source: 'https://www.brooklynmuseum.org/visit/faqs', checked: '2026-12-25',
+    },
+    link: { label: 'Brooklyn Museum', url: 'https://www.brooklynmuseum.org' },
   },
 ];

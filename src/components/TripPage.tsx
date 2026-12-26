@@ -1,14 +1,15 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { Place } from '../lib/places.ts';
-import { MONTHS, longDate, monthOf, seasonOf } from '../lib/dates.ts';
+import { MONTHS, addDays, longDate, monthOf, newYorkNow, seasonOf } from '../lib/dates.ts';
 import { fareFor } from '../lib/fares.ts';
 import { PHOTOS, photoSet, photoUrl } from '../lib/photos.ts';
 import { hasLive, RAILROADS } from '../lib/railroads.ts';
-import { alertsFor, bestTrip, clock, dueOut, duration, explain, hoursNote, keyOf, lastBack, money, statusOf, TERMINALS } from '../lib/trips.ts';
+import { alertsFor, bestTrip, clock, dueOut, duration, everyMinutes, explain, hoursNote, keyOf, lastBack, money, statusOf, TERMINALS } from '../lib/trips.ts';
 import type { Journey } from '../lib/types.ts';
 import { LiveLine } from './LiveLine.tsx';
 import type { Service } from './Planner.tsx';
 import { Strip } from './Strip.tsx';
+import { TimePicker } from './TimePicker.tsx';
 import { TrainLoader } from './TrainLoader.tsx';
 import { TrainList } from './TrainList.tsx';
 import type { LiveState } from './useLive.ts';
@@ -144,6 +145,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
   const final = goodReturns.at(-1) ?? back;
   const from = Math.floor((out.depart - 15) / 60) * 60;
   const to = Math.ceil((back.arrive + 15) / 60) * 60;
+  const often = place.railroad === 'subway' ? everyMinutes(returns, back.depart) : undefined;
   const broken = !!(out.problem || back.problem);
   const outLeft = today && out.depart < now;
 
@@ -185,13 +187,15 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
           <h2>{longDate(date)}</h2>
           {freshness}
           {service!.sample && <p className="notice"><strong>Sample times.</strong> This timetable isn't out yet, so these trains are from {longDate(service!.date)}. Check again closer to the day.</p>}
+          {place.subway && !service!.sample && date > addDays(newYorkNow().date, 7) && <p className="notice">Planned track work isn't in these times yet. It's usually added about a week ahead, so check again closer to the day.</p>}
           {!outLeft && trouble('out', out, outs, pickOut)}
           {trouble('home', back, returns, pickBack)}
           {!broken && strip}
           {!broken && <dl className="facts">
             <div><dt>Time there</dt><dd>{duration(stay)}{hours && !hours.warn && <small>{hours.text}{place.venue!.varies && ' Hours can change by season.'}</small>}</dd></div>
             <div><dt>Fare for one adult</dt><dd>{money(fare.total)}<small>{fare.dayPass ? 'Day Pass, cheaper than two tickets' : `${money(fare.out)} out, ${money(fare.back)} back`}</small></dd></div>
-            <div><dt>If you miss your train home</dt><dd>{next[0] ? clock(next[0].depart) : 'No later train'}<small>{!next[0] ? 'Yours is the last one' : next[0].depart === final.depart ? "That's the last one" : `The last one is ${clock(final.depart)}`}</small></dd></div>
+            {place.subway ? <div><dt>If you miss your train home</dt><dd>{often ? `${often} min wait` : 'Another will come'}<small>About how often they come then. The subway runs all night, but less often.</small></dd></div>
+            : <div><dt>If you miss your train home</dt><dd>{next[0] ? clock(next[0].depart) : 'No later train'}<small>{!next[0] ? 'Yours is the last one' : next[0].depart === final.depart ? "That's the last one" : `The last one is ${clock(final.depart)}`}</small></dd></div>}
           </dl>}
           {wide && actions}
           {news}
@@ -202,8 +206,17 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
               {broken ? <strong className="late">{out.problem ? `Train out: ${statusOf(out)!.text}` : `Train home: ${statusOf(back)!.text}`}</strong> : <>{strip}<strong>{money(fare.total)}</strong></>}
             </div>
           )}
-          <TrainList name="Train out" journeys={outs} chosen={out} pick={pickOut} {...list} />
-          <TrainList name="Train home" journeys={returns} chosen={back} pick={pickBack} late={by} {...list} />
+          {place.subway ? (
+            <>
+              <TimePicker name="Train out" from={TERMINALS[out.terminal]} line={place.line} journeys={outs} chosen={out} pick={pickOut} />
+              <TimePicker name="Train home" from={place.name.replace(/^The /, 'the ')} line={place.line} journeys={returns} chosen={back} pick={pickBack} late={by} />
+            </>
+          ) : (
+            <>
+              <TrainList name="Train out" journeys={outs} chosen={out} pick={pickOut} {...list} />
+              <TrainList name="Train home" journeys={returns} chosen={back} pick={pickBack} late={by} {...list} />
+            </>
+          )}
         </div>
         {!wide && actions}
       </section>

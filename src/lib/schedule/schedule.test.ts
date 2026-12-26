@@ -57,10 +57,19 @@ describe('schedules', () => {
     await expect(refresh('mnr')).rejects.toThrow();
     expect(disk.get('mnr')).toBe(good);
   });
-  it('downloads again when the places change, and serves the old copy if that fails', async () => {
-    railroad.mockResolvedValueOnce(ok()).mockRejectedValueOnce(new Error('offline'));
+  it('serves a copy that has every place without waiting for a download', async () => {
+    railroad.mockResolvedValueOnce(ok());
     const { refresh, scheduleFor } = await fresh();
     disk.set('mnr', { ...(await refresh('mnr')), version: 'older' });
+    await scheduleFor('mnr', '2027-01-09');
+    expect(railroad).toHaveBeenCalledTimes(1);
+  });
+  it('downloads again when a place is missing, and serves the old copy if that fails', async () => {
+    railroad.mockResolvedValueOnce(ok()).mockRejectedValueOnce(new Error('offline'));
+    const { refresh, scheduleFor } = await fresh();
+    const copy = { ...structuredClone(await refresh('mnr')), version: 'older' };
+    for (const { day } of Object.values(copy.services)) delete day['cold-spring'];
+    disk.set('mnr', copy);
     expect((await scheduleFor('mnr', '2027-01-09')).trains.tarrytown!.out).toHaveLength(1);
     expect(new Headers(railroad.mock.calls[1]![1]!.headers).has('if-none-match')).toBe(false);
   });

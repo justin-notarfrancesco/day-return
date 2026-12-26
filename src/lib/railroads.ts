@@ -4,6 +4,7 @@ export const RAILROADS: Record<Railroad, { name: string; buy: { label: string; u
   mnr: { name: 'Metro-North', app: 'TrainTime', buy: { label: 'Buy in the TrainTime app', url: 'https://www.mta.info/traintime' } },
   lirr: { name: 'the LIRR', app: 'TrainTime', buy: { label: 'Buy in the TrainTime app', url: 'https://www.mta.info/traintime' } },
   njt: { name: 'NJ Transit', app: "NJ Transit's app", buy: { label: 'Buy in the NJ Transit app', url: 'https://www.njtransit.com/tickets/app-and-mobile-tickets' } },
+  subway: { name: 'the subway', app: 'the MTA app', buy: { label: 'How to tap and pay', url: 'https://omny.info' } },
 };
 export const ALL_RAILROADS = Object.keys(RAILROADS) as Railroad[];
 export const LIVE_RAILROADS: LiveRailroad[] = ['mnr', 'lirr'];

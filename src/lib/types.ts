@@ -1,7 +1,8 @@
-export type Railroad = 'mnr' | 'lirr' | 'njt';
+export type Railroad = 'mnr' | 'lirr' | 'njt' | 'subway';
 /** Railroads whose live times we can read. NJ Transit joins once its developer account is approved. */
-export type LiveRailroad = Exclude<Railroad, 'njt'>;
-export type Terminal = 'gct' | 'penn';
+export type LiveRailroad = Exclude<Railroad, 'njt' | 'subway'>;
+/** Where trips start. Herald Square is a block from Penn Station. */
+export type Terminal = 'gct' | 'penn' | 'herald';
 
 /** One train within a trip. Times are minutes after midnight on the travel date, so 1:10 AM the next morning is 1510. */
 export interface Leg {

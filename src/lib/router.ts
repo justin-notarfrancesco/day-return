@@ -51,7 +51,7 @@ interface Label {
 const last = <T>(items: T[]) => items[items.length - 1]!;
 
 /** Every sensible way from one station to another, without changing at any of the stations in `avoid`. */
-export function findRoutes(trains: Train[], from: string, to: string, timed: Set<string>, window: [number, number], avoid: string[] = []): Route[] {
+export function findRoutes(trains: Train[], from: string, to: string, timed: Set<string>, window: [number, number], avoid: string[] = [], minChange = MIN_CHANGE): Route[] {
   const found: Route[] = [];
   const ordered = trains.filter((t) => t.stops.length > 1).sort((a, b) => a.stops[0]!.depart - b.stops[0]!.depart);
   const reachesEnd = new Set(ordered.filter((t) => t.stops.some((s) => s.stop === to)));
@@ -94,7 +94,7 @@ export function findRoutes(trains: Train[], from: string, to: string, timed: Set
           const label = reached.get(stop.stop)?.find((l) => {
             const wait = stop.depart - l.arrive;
             if (l.train === train || wait < 0 || wait > MAX_CHANGE) return false;
-            return wait >= MIN_CHANGE || timed.has(`${l.train.id}|${train.id}`);
+            return wait >= minChange || timed.has(`${l.train.id}|${train.id}`);
           });
           if (label) {
             ride(train, i, next, label);

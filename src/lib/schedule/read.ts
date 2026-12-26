@@ -1,6 +1,7 @@
 import { serviceDate } from '../dates.ts';
+import { PLACES } from '../places.ts';
 import type { Network, Railroad, ScheduleDay } from '../types.ts';
-import { refresh, VERSION } from './refresh.ts';
+import { refresh } from './refresh.ts';
 import { readSaved, type Saved } from './store.ts';
 
 /** How long a running server keeps a copy before looking for a newer one. */
@@ -17,10 +18,14 @@ function saved(railroad: Railroad): Promise<Saved> {
   return next;
 }
 
-/** The daily refresh does the work. This only does it when there's no copy yet, or a new place needs one. */
+/**
+ * The scheduled refresh does the work. This only does it when there's no copy yet, or a new place needs one,
+ * because a railroad's server can take minutes. Anything else that changed waits for the next refresh.
+ */
 async function load(railroad: Railroad): Promise<Saved> {
   const copy = await readSaved(railroad);
-  if (copy?.version === VERSION) return copy;
+  const ids = PLACES.filter((p) => p.railroad === railroad).map((p) => p.id);
+  if (copy && Object.values(copy.services).every(({ day }) => ids.every((id) => day[id]))) return copy;
   try {
     return await refresh(railroad, copy);
   } catch (error) {

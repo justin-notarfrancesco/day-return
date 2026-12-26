@@ -1,9 +1,9 @@
 # Day Return
 
-Day trips from New York by train. Pick a day, and see where you can go from Grand Central or Penn
-Station, how long you'd have there, and what the round trip costs.
+Day trips from New York by train. Pick a day, and see where you can go from Grand Central, Penn
+Station or Herald Square, how long you'd have there, and what the round trip costs.
 
-This is a first version: 16 places on Metro-North, the Long Island Rail Road and NJ Transit.
+This is a first version: 21 places on Metro-North, the Long Island Rail Road, NJ Transit and the subway.
 
 ## Run it
 
@@ -18,13 +18,13 @@ npm run build
 ## How it works
 
 - `/data/schedule` gives the browser one railroad's trips for one date. Nothing is downloaded by hand or at build time.
-- `api/refresh-schedules.ts` runs every day around 4:30 AM New York time (see `vercel.json`). It asks the MTA and
+- `api/refresh-schedules.ts` runs four times a day, starting around 4:30 AM New York time (see `vercel.json`). It asks the MTA and
   NJ Transit for their latest schedule files, works out every sensible trip (including changes), and saves the result
   to a private Vercel Blob store, `day-return-schedules`. If a file hasn't changed, it isn't downloaded again.
   If a railroad fails, its last good copy stays. Run it by hand from the project's Schedules page in Vercel.
 - Keep the site's own addresses out of `/api`. Vercel reserves it once the top-level `api` folder exists, and they'd 404.
-- `src/lib/schedule` does that work. Adding a place makes the next visit fetch the schedules again.
-  Raise `RULES` in `refresh.ts` after changing how trips are worked out.
+- `src/lib/schedule` does that work. Adding a place makes the next visit fetch that railroad's schedules again.
+  Raise `RULES` in `refresh.ts` after changing how trips are worked out, then run the refresh by hand to apply it at once.
 - On your own computer the copies go in `.cache/schedules`. The first visit fetches them, and NJ Transit can take
   several minutes. Delete the folder to get newer ones.
 - `src/lib/router.ts` finds the trips. Changes need 5 minutes unless the railroad lists a tighter one.
@@ -32,6 +32,14 @@ npm run build
 - `src/lib/photos.ts` holds each photo's description, photographer and license. The files are in
   `public/photos`, cropped from Wikimedia Commons. Keep the credits: most licenses require them.
 - `src/lib/fares.ts` holds the 2026 adult fares, copied by hand from the MTA's and NJ Transit's fare tables.
+
+### The subway
+
+- `src/lib/schedule/subway.ts` reads the MTA's subway file, which includes planned track work for about the next week
+  and the regular timetable after that. It's 144 MB unpacked, so `lines.ts` reads it a line at a time.
+- Each subway place has one starting station, set in `places.ts`, so places are easy to compare.
+- Trains come every few minutes, so the site shows how often they run and lets people pick a time, not a train.
+- Times are scheduled, not live. Trip pages more than a week ahead say that track work isn't included yet.
 
 ### Live times
 

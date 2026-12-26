@@ -30,7 +30,7 @@ Size: S is a small change, M is moderate, L is the big one.
 
 ## 4. Getting to the trips sooner
 
-- [ ] **Compact filters on phones (M).** About 720 px of controls come before the first trip.
+- [ ] **Compact filters on phones (M).** Low priority. About 720 px of controls come before the first trip.
   Done when: the filters fold into one summary line with a Change button, and Sort sits beside the trip count.
 
 ## 5. The memorable part
@@ -41,7 +41,16 @@ Size: S is a small change, M is moderate, L is the big one.
   Done when: it works by mouse, touch and keyboard, and the lists still work on their own. Needs the shorter lists first.
 - [x] **Photos (M).** One per place, from Wikimedia Commons with credits, plus things to do. Justin's own can replace them.
 
+## 6. The subway
+
+- [x] **First five places.** Coney Island, Rockaway Beach, the Cloisters, Flushing and the Brooklyn Museum.
+- [ ] **Live service alerts (M).** So today's trips say when a line is down.
+- [ ] **City Island (M).** It needs a bus from Pelham Bay Park.
+- [ ] **Start from your own station (L).**
+
 ## Not doing
+
+- Yankee Stadium, for now. Events and tickets are too close to Justin's day job.
 
 - Sorting by shortest ride as a stopgap for opening hours. The Botanical Garden is also the shortest ride, so it would still come first.
 - Photo cards instead of the shared time chart, which is what makes places easy to compare.

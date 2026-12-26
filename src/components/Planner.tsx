@@ -4,7 +4,7 @@ import { MONTHS, WEEKDAYS, daysIn, holiday, isIso, longDate, monthOf, monthsFrom
 import { fareFor } from '../lib/fares.ts';
 import { photoSet, photoUrl } from '../lib/photos.ts';
 import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railroads.ts';
-import { bestTrip, clock, dueOut, duration, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
+import { bestTrip, clock, dueOut, duration, everyMinutes, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
 import type { Alert, DayFile, Railroad, ScheduleDay } from '../lib/types.ts';
 import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
@@ -14,7 +14,8 @@ import { TrainLoader } from './TrainLoader.tsx';
 import { TripPage } from './TripPage.tsx';
 import { useLive, useNow } from './useLive.ts';
 
-const KINDS: [Kind | 'any', string][] = [['any', 'Anything'], ['town', 'Towns'], ['water', 'Water'], ['outdoors', 'Outdoors'], ['museum', 'Museums']];
+type Looking = Kind | 'any' | 'subway';
+const KINDS: [Looking, string][] = [['any', 'Anything'], ['town', 'Towns'], ['water', 'Water'], ['outdoors', 'Outdoors'], ['museum', 'Museums'], ['subway', 'Subway trips']];
 const SORTS = { stay: 'Most usable time', ride: 'Shortest ride', price: 'Lowest fare' } as const;
 const RIDES = [0, 60, 90, 120, 180];
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
@@ -26,7 +27,7 @@ interface Search {
   after: number;
   by: number;
   max: number;
-  kind: Kind | 'any';
+  kind: Looking;
   sort: keyof typeof SORTS;
   all: boolean;
   to: string;
@@ -43,7 +44,7 @@ function read(): Search {
   const number = (name: string, allowed: number[], fallback: number) => (q.has(name) && allowed.includes(+q.get(name)!) ? +q.get(name)! : fallback);
   const date = q.get('date') ?? '';
   const end = months.at(-1)!;
-  const kind = q.get('kind') as Kind;
+  const kind = q.get('kind') as Looking;
   const sort = (q.get('sort') ?? '') as Search['sort'];
   return {
     date: isIso(date) && date >= opened.date && date <= toIso(end.year, end.month, daysIn(end.year, end.month)) ? date : defaults.date,
@@ -67,11 +68,13 @@ function write(search: Search, push: boolean) {
   history[push ? 'pushState' : 'replaceState'](null, '', `?${q}`);
 }
 
+/** Longest to wait for one railroad before showing the others without it. */
+const SLOW = 15_000;
 const cache = new Map<string, Promise<ScheduleDay>>();
 function load(railroad: Railroad, date: string): Promise<ScheduleDay> {
   const url = `/data/schedule?${new URLSearchParams({ railroad, date })}`;
   if (!cache.has(url)) {
-    const request = fetch(url).then((r) => {
+    const request = fetch(url, { signal: AbortSignal.timeout(SLOW) }).then((r) => {
       if (!r.ok) throw new Error(`${url} returned ${r.status}`);
       return r.json() as Promise<ScheduleDay>;
     });
@@ -88,10 +91,13 @@ export interface Service {
   live?: boolean;
   alerts?: Alert[];
 }
+const NONE: Railroad[] = [];
 interface Loaded {
   for: string;
   /** When the oldest of the schedules was last confirmed. */
   checked: number;
+  /** Railroads whose schedules didn't load. The rest are still worth showing. */
+  missing: Railroad[];
   service: Partial<Record<Railroad, Service>>;
 }
 
@@ -136,9 +142,12 @@ export default function Planner() {
     let current = true;
     setFailed(false);
     (async () => {
-      const days = await Promise.all(ALL_RAILROADS.map((railroad) => load(railroad, date)));
+      const results = await Promise.allSettled(ALL_RAILROADS.map((railroad) => load(railroad, date)));
+      const days = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      if (!days.length) throw new Error('No schedules loaded');
       if (!current) return;
-      setLoaded({ for: date, checked: Math.min(...days.map((d) => d.checked)), service: Object.fromEntries(ALL_RAILROADS.map((r, i) => [r, days[i]])) });
+      setLoaded({ for: date, checked: Math.min(...days.map((d) => d.checked)), missing: ALL_RAILROADS.filter((_, i) => results[i]!.status === 'rejected'),
+        service: Object.fromEntries(results.flatMap((r, i) => (r.status === 'fulfilled' ? [[ALL_RAILROADS[i]!, r.value]] : []))) });
     })().catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [date, attempt]);
@@ -150,6 +159,7 @@ export default function Planner() {
   }, [loaded]);
 
   const ready = loaded?.for === date;
+  const missing = (ready && loaded.missing) || NONE;
   const service = useMemo(() => {
     const result: Loaded['service'] = { ...loaded?.service };
     for (const railroad of LIVE_RAILROADS) {
@@ -167,7 +177,8 @@ export default function Planner() {
     const unfit: typeof PLACES = [];
     const stopped: typeof PLACES = [];
     for (const p of PLACES) {
-      if (search.kind !== 'any' && !p.kinds.includes(search.kind)) continue;
+      if (search.kind !== 'any' && !(search.kind === 'subway' ? p.subway : p.kinds.includes(search.kind))) continue;
+      if (missing.includes(p.railroad)) continue;
       if (!search.all && !p.months.includes(month)) { later.push(p); continue; }
       const trains = service[p.railroad]?.trains[p.id];
       const trip = trains && bestTrip(p, trains, after, search.by);
@@ -178,7 +189,7 @@ export default function Planner() {
     const price = (t: Trip) => fareFor(t.place, date, t.out, t.back).total;
     trips.sort((a, b) => (search.sort === 'ride' ? ride(a.out) - ride(b.out) : search.sort === 'price' ? price(a) - price(b) : usable(b, date) - usable(a, date)) || ride(a.out) - ride(b.out));
     return { trips, later, unfit, stopped };
-  }, [service, search, after, month, date]);
+  }, [service, search, after, month, date, missing]);
 
   const special = holiday(date);
   const oldCopy = loaded && Date.now() - loaded.checked > 4 * 86_400_000;
@@ -186,7 +197,7 @@ export default function Planner() {
   const notLive = ALL_RAILROADS.filter((r) => !hasLive(r) && trips.some((t) => t.place.railroad === r));
   const mixed = sampled > 0 && sampled < trips.length;
 
-  if (failed) {
+  if (failed || (place && missing.includes(place.railroad))) {
     return (
       <div className="message" role="alert">
         <h1>The train times didn't load</h1>
@@ -256,6 +267,7 @@ export default function Planner() {
         </div>
         {today && <LiveLine live={live} railroads={LIVE_RAILROADS} />}
         {today && notLive.length > 0 && <p className="notice">Trips marked "Scheduled" are on {notLive.map((r) => RAILROADS[r].name).join(' and ')}, and don't show delays or cancellations. Check {notLive.map((r) => RAILROADS[r].app).join(' and ')} before you leave.</p>}
+        {missing.length > 0 && <p className="notice">Times for {missing.map((r) => RAILROADS[r].name).join(' and ')} didn't load, so those places aren't listed. <button className="link" onClick={() => setAttempt(attempt + 1)}>Try again</button></p>}
         {oldCopy && !today && <p className="notice">These schedules haven't been updated in a few days, so recent changes may be missing. Check the railroad's app before you go.</p>}
         {special && <p className="notice">It's {special}. Metro-North and LIRR fares are off-peak all day, but check that places are open.</p>}
         {ready && sampled > 0 && <p className="notice"><strong>Sample times.</strong> {mixed ? `The ${MONTHS[month - 1]} timetable isn't out for every line. Trips marked "Sample" use a recent ${WEEKDAYS[weekday(date)]} instead.` : `The timetable for this day isn't out yet, so these trips use a recent ${WEEKDAYS[weekday(date)]}.`}</p>}
@@ -282,6 +294,7 @@ export default function Planner() {
                         <strong>{t.place.name}</strong>
                         <span>{t.place.line}</span>
                         <span>{duration(ride(t.out))} ride{t.out.legs.length > 1 && `, ${t.out.legs.length - 1} ${t.out.legs.length === 2 ? 'change' : 'changes'}`}</span>
+                        {t.place.subway && <span>Every {everyMinutes(service.subway!.trains[t.place.id]!.out, t.out.depart) ?? 'few'} min</span>}
                       </span>
                       <Strip trip={t} date={date} from={start} to={search.by} />
                       <span className="trip-price"><strong>{money(fareFor(t.place, date, t.out, t.back).total)}</strong><span>round trip</span></span>
