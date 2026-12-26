@@ -8,6 +8,8 @@ const STEP = 3;
 
 interface Props {
   name: string;
+  /** What to call one of these: a train, a boat, or a trip with both. */
+  what: string;
   journeys: Journey[];
   chosen: Journey;
   pick: (j: Journey) => void;
@@ -25,7 +27,7 @@ function Time({ at, due, canceled }: { at: number; due: number; canceled?: boole
 }
 
 /** The chosen train and its neighbors, with more a click away. */
-export function TrainList({ name, journeys, chosen, pick, date, now, late }: Props) {
+export function TrainList({ name, what, journeys, chosen, pick, date, now, late }: Props) {
   const list = useRef<HTMLFieldSetElement>(null);
   const picked = keyOf(chosen);
   const all = journeys.some((j) => keyOf(j) === picked) ? journeys : [chosen, ...journeys];
@@ -53,7 +55,7 @@ export function TrainList({ name, journeys, chosen, pick, date, now, late }: Pro
   return (
     <fieldset className="options" ref={list}>
       <legend>{name}</legend>
-      {from > 0 && <button type="button" className="link more" onClick={() => show({ before: anchorAt - from + STEP })}>Earlier trains</button>}
+      {from > 0 && <button type="button" className="link more" onClick={() => show({ before: anchorAt - from + STEP })}>Earlier {what}s</button>}
       {groups.slice(from, to).map((group) => (
         <div className="group" key={keyOf(group[0]!)}>
           {group.map((j) => {
@@ -78,8 +80,8 @@ export function TrainList({ name, journeys, chosen, pick, date, now, late }: Pro
         </div>
       ))}
       <div className="more-row">
-        {to < groups.length && <button type="button" className="link more" onClick={() => show({ after: to - 1 - anchorAt + STEP })}>Later trains</button>}
-        {(from > 0 || to < groups.length) && <button type="button" className="link more" onClick={() => show({ before: groups.length, after: groups.length })}>Show all {all.length}<span className="sr"> trains</span></button>}
+        {to < groups.length && <button type="button" className="link more" onClick={() => show({ after: to - 1 - anchorAt + STEP })}>Later {what}s</button>}
+        {(from > 0 || to < groups.length) && <button type="button" className="link more" onClick={() => show({ before: groups.length, after: groups.length })}>Show all {all.length}<span className="sr"> {what}s</span></button>}
         {groups.length > 3 && from === 0 && to === groups.length && <button type="button" className="link more" onClick={() => show({ anchor: picked, before: 1, after: 1 })}>Show fewer</button>}
       </div>
     </fieldset>

@@ -84,7 +84,7 @@ export function everyMinutes(journeys: Journey[], around: number): number | unde
 }
 
 export const money = (n: number) => `$${n.toFixed(2)}`;
-export const TERMINALS = { gct: 'Grand Central', penn: 'Penn Station', herald: 'Herald Square' } as const;
+export const TERMINALS = { gct: 'Grand Central', penn: 'Penn Station', herald: 'Herald Square', pier11: 'Wall St/Pier 11' } as const;
 
 /** When the first train was due to leave, whether or not it's on time. */
 export const dueOut = (j: Journey) => j.legs[0]!.planned?.[0] ?? j.depart;

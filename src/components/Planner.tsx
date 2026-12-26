@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PLACES, type Kind } from '../lib/places.ts';
+import { boatsOn, withBoat } from '../lib/boats.ts';
+import { PLACES, titleOf, type Kind, type Place } from '../lib/places.ts';
 import { MONTHS, WEEKDAYS, daysIn, holiday, longDate, monthOf, seasonOf, suggestDay, toIso, weekday } from '../lib/dates.ts';
 import { fareFor } from '../lib/fares.ts';
 import { photoSet, photoUrl } from '../lib/photos.ts';
@@ -16,8 +17,8 @@ import { TrainLoader } from './TrainLoader.tsx';
 import { TripPage } from './TripPage.tsx';
 import { useLive, useNow } from './useLive.ts';
 
-type Looking = Kind | 'any' | 'subway';
-const KINDS: [Looking, string][] = [['any', 'Anything'], ['town', 'Towns'], ['water', 'Water'], ['outdoors', 'Outdoors'], ['museum', 'Museums'], ['subway', 'Subway trips']];
+type Looking = Kind | 'any' | 'subway' | 'ferry';
+const KINDS: [Looking, string][] = [['any', 'Anything'], ['town', 'Towns'], ['water', 'Water'], ['outdoors', 'Outdoors'], ['museum', 'Museums'], ['subway', 'Subway trips'], ['ferry', 'Ferry trips']];
 const SORTS = { best: 'Best this month', stay: 'Most usable time', ride: 'Shortest ride', price: 'Lowest fare' } as const;
 /** How many trips to show at first, and to add each time someone nears the end of the list. */
 const BATCH = 6;
@@ -76,6 +77,7 @@ export interface Service {
   alerts?: Alert[];
 }
 const NONE: Railroad[] = [];
+const byBoat = (p: Place) => p.railroad === 'ferry' || !!p.boat;
 interface Loaded {
   for: string;
   /** When the oldest of the schedules was last confirmed. */
@@ -120,7 +122,7 @@ export default function Planner() {
 
   useEffect(() => { document.documentElement.dataset.season = season; }, [season]);
   useEffect(() => { document.documentElement.dataset.view = place ? 'place' : 'list'; }, [place]);
-  useEffect(() => { document.title = place ? `${place.name} by train | Day Return` : 'Day Return: day trips from New York by train'; }, [place]);
+  useEffect(() => { document.title = place ? `${titleOf(place)} | Day Return` : 'Day Return: day trips from New York by train and ferry'; }, [place]);
   useEffect(() => {
     // Coming back from a trip returns keyboard users to the row they opened.
     if (search.to) { openedRow.current = search.to; scrollTo(0, 0); heading.current?.focus(); }
@@ -167,6 +169,11 @@ export default function Planner() {
       const day = ready || early?.railroad === railroad ? live[railroad]?.day : undefined;
       if (day) result[railroad] = { date, sample: false, trains: day.places, live: true, alerts: day.alerts };
     }
+    // The railroad's trains stop at the dock, so add the boats.
+    for (const p of PLACES) {
+      const day = p.boat && result[p.railroad];
+      if (day?.trains[p.id]) result[p.railroad] = { ...day, trains: { ...day.trains, [p.id]: withBoat(day.trains[p.id]!, p.boat!, p.name.split(',')[0]!, date) } };
+    }
     return result;
   }, [loaded, early, live, ready, date]);
   // Trains that have already left today are no use to anyone.
@@ -178,7 +185,7 @@ export default function Planner() {
     const unfit: typeof PLACES = [];
     const stopped: typeof PLACES = [];
     for (const p of PLACES) {
-      if (search.kind !== 'any' && !(search.kind === 'subway' ? p.subway : p.kinds.includes(search.kind))) continue;
+      if (search.kind !== 'any' && !(search.kind === 'subway' ? p.subway : search.kind === 'ferry' ? byBoat(p) : p.kinds.includes(search.kind))) continue;
       if (missing.includes(p.railroad)) continue;
       if (!search.all && !p.months.includes(month)) { later.push(p); continue; }
       const trains = service[p.railroad]?.trains[p.id];
@@ -204,7 +211,8 @@ export default function Planner() {
 
   const special = holiday(date);
   const oldCopy = loaded && Date.now() - loaded.checked > 4 * 86_400_000;
-  const sampled = trips.filter((t) => service[t.place.railroad]?.sample).length;
+  const isSample = (p: Place) => !!service[p.railroad]?.sample || !!(p.boat && boatsOn(p.boat, date)?.sample);
+  const sampled = trips.filter((t) => isSample(t.place)).length;
   const notLive = ALL_RAILROADS.filter((r) => !hasLive(r) && trips.some((t) => t.place.railroad === r));
   const mixed = sampled > 0 && sampled < trips.length;
 
@@ -238,7 +246,7 @@ export default function Planner() {
   return (
     <>
       <section className="search" aria-label="Plan your day">
-        <h1>Day trips from New York by train</h1>
+        <h1>Day trips from New York by train and ferry</h1>
         <ButtonRow label="Month" className="months" selected={months.indexOf(chosen)} items={months.map((m) => ({
           key: `${m.year}-${m.month}`, label: `${MONTHS[m.month - 1]} ${m.year}`, content: MONTHS[m.month - 1]!.slice(0, 3), season: seasonOf(m.month),
           pick: () => change({ date: suggestDay(m.year, m.month, now) }), soon: () => loadEarly(suggestDay(m.year, m.month, now)),
@@ -281,7 +289,7 @@ export default function Planner() {
         {missing.length > 0 && <p className="notice">Times for {missing.map((r) => RAILROADS[r].name).join(' and ')} didn't load, so those places aren't listed. <button className="link" onClick={() => setAttempt(attempt + 1)}>Try again</button></p>}
         {oldCopy && !today && <p className="notice">These schedules haven't been updated in a few days, so recent changes may be missing. Check the railroad's app before you go.</p>}
         {special && <p className="notice">It's {special}. Metro-North and LIRR fares are off-peak all day, but check that places are open.</p>}
-        {ready && sampled > 0 && <p className="notice"><strong>Sample times.</strong> {mixed ? `The ${MONTHS[month - 1]} timetable isn't out for every line. Trips marked "Sample" use a recent ${WEEKDAYS[weekday(date)]} instead.` : `The timetable for this day isn't out yet, so these trips use a recent ${WEEKDAYS[weekday(date)]}.`}</p>}
+        {ready && sampled > 0 && <p className="notice"><strong>Sample times.</strong> {mixed ? `The ${MONTHS[month - 1]} timetable isn't out for every line. Trips marked "Sample" use an earlier timetable instead.` : `The timetable for this day isn't out yet, so these trips use an earlier one.`}</p>}
 
         {!ready && <TrainLoader announced />}
         {ready && trips.length > 0 && (
@@ -311,7 +319,7 @@ export default function Planner() {
                       <span className="trip-price"><strong>{money(fareFor(t.place, date, t.out, t.back).total)}</strong><span>round trip</span></span>
                       <span className="trip-note">
                         {troubles.length > 0 && <strong className="late">{troubles.join('. ')}</strong>}
-                        {mixed && service[t.place.railroad]?.sample && <em>Sample</em>}
+                        {mixed && isSample(t.place) && <em>Sample</em>}
                         {today && !hasLive(t.place.railroad) && <em>Scheduled</em>}
                         {t.place.pitch}
                         {hours && <span className="hours">{hours.text}</span>}

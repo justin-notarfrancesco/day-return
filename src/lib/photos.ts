@@ -23,6 +23,10 @@ export const PHOTOS: Record<string, Photo> = {
   "cloisters": { alt: "The stone tower of the Cloisters in low winter sun", by: "Beyond My Ken", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0", page: "https://commons.wikimedia.org/wiki/File:2013_The_Cloisters_from_Linden_Terrace_in_Fort_Tryon_Park.jpg" },
   "flushing": { alt: "Crowds on Main Street in Flushing under a bright blue sky", by: "NevinThompson", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0", page: "https://commons.wikimedia.org/wiki/File:Main_Street,_Flushing,_Queens,_October_2025_(2).jpg" },
   "brooklyn-museum": { alt: "The columned front of the Brooklyn Museum above its glass entrance", by: "ajay_suresh", license: "CC BY 2.0", licenseUrl: "https://creativecommons.org/licenses/by/2.0", page: "https://commons.wikimedia.org/wiki/File:Brooklyn_Museum_(52302523214).jpg" },
+  "rockaway-ferry": { alt: "A blue and white NYC Ferry boat crossing the harbor, with towers behind it", by: "Kidfly182", license: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0", page: "https://commons.wikimedia.org/wiki/File:NYC_Ferry_October_2024.jpg" },
+  "governors-island": { alt: "People walking across a wide lawn on Governors Island, with Lower Manhattan behind the trees", by: "ChrisRuvolo", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0", page: "https://commons.wikimedia.org/wiki/File:Fort_Jay_and_Manhattan_Skyscrapers,_Governor%27s_Island_NY.jpg" },
+  "red-hook": { alt: "The pier in Red Hook, with the Statue of Liberty across the water", by: "Maria.Justiniano11", license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0", page: "https://commons.wikimedia.org/wiki/File:Louis_Valentino,_Jr_Park_and_Pier.jpg" },
+  "ocean-beach": { alt: "Waves washing up a wide, empty ocean beach on Fire Island", by: "Patrick Gruban", license: "CC BY-SA 2.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/2.0", page: "https://commons.wikimedia.org/wiki/File:Fire_Island_Ocean_Beach_09.jpg" },
 };
 
 export const PHOTO_WIDTHS = [320, 640, 1280];

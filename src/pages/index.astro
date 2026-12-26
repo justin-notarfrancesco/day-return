@@ -16,8 +16,8 @@ import Planner from '../components/Planner.tsx';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>Day Return: day trips from New York by train</title>
-    <meta name="description" content="Pick a day and see which places you can reach by train from Manhattan, how long you'd have there, and what it costs." />
+    <title>Day Return: day trips from New York by train and ferry</title>
+    <meta name="description" content="Pick a day and see which places you can reach by train or ferry from Manhattan, how long you'd have there, and what it costs." />
     <script is:inline>if (new URLSearchParams(location.search).has('to')) document.documentElement.dataset.view = 'place';</script>
     {/* Asks for trains while the planner's code is still downloading. The planner picks up the same requests. */}
     <script src="../components/schedules.ts"></script>
@@ -31,8 +31,8 @@ import Planner from '../components/Planner.tsx';
       <noscript><p class="message">This page needs JavaScript to look up trains.</p></noscript>
     </main>
     <footer>
-      <p>Schedules from the MTA and NJ Transit<span id="updated"></span>. For Metro-North and LIRR trips today, this site also checks the MTA's live train times and service alerts every 30 seconds. NJ Transit and subway times are scheduled, not live. Trains can change without notice, so check the railroad's app before you leave.</p>
-      <p>Fares are for one adult to or from Manhattan, from the MTA's and NJ Transit's 2026 fares. This site isn't affiliated with either one.</p>
+      <p>Schedules from the MTA, NJ Transit, NYC Ferry and Fire Island Ferries<span id="updated"></span>. For Metro-North and LIRR trips today, this site also checks the MTA's live train times and service alerts every 30 seconds. NJ Transit, subway and ferry times are scheduled, not live. Trains and boats can change without notice, so check the operator's app or site before you leave.</p>
+      <p>Fares are for one adult to or from Manhattan, from the operators' 2026 fares. This site isn't affiliated with any of them.</p>
       <details>
         <summary>Photo credits</summary>
         <p>Photos are from Wikimedia Commons, cropped to fit.</p>

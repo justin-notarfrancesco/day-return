@@ -6,13 +6,14 @@ import { buildTimetable } from './build.ts';
 import { buildSubway } from './subway.ts';
 import { readSaved, writeSaved, type Saved } from './store.ts';
 
-/** The MTA and NJ Transit both ask apps to serve data from their own server, so the browser never contacts them. */
+/** The MTA and NJ Transit ask apps to serve data from their own server, so the browser never contacts them. */
 const FEEDS: Record<Railroad, string> = {
   mnr: 'https://rrgtfsfeeds.s3.amazonaws.com/gtfsmnr.zip',
   lirr: 'https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip',
   njt: 'https://www.njtransit.com/rail_data.zip',
   // The version with planned track work, which the MTA updates every hour.
   subway: 'https://rrgtfsfeeds.s3.amazonaws.com/gtfs_supplemented.zip',
+  ferry: 'https://nycferry.connexionz.net/rtt/public/resource/gtfs.zip',
 };
 /** NJ Transit's server can take minutes. The function itself stops at 5. */
 const PATIENCE = 240_000;
@@ -27,7 +28,8 @@ const versionOf = (railroad: Railroad) => createHash('sha256').update(JSON.strin
 export async function refresh(railroad: Railroad, old?: Saved): Promise<Saved> {
   old ??= await readSaved(railroad);
   const version = versionOf(railroad);
-  const known = old?.version === version ? old.etag : undefined;
+  // The ferry's dates move forward each day even when its file doesn't change, and it's tiny.
+  const known = old?.version === version && railroad !== 'ferry' ? old.etag : undefined;
   const response = await fetch(FEEDS[railroad], { headers: known ? { 'If-None-Match': known } : {}, signal: AbortSignal.timeout(PATIENCE) });
   let next: Saved;
   if (response.status === 304 && old) {

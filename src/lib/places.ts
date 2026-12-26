@@ -1,3 +1,4 @@
+import { FIRE_ISLAND, type Boat } from './boats.ts';
 import type { Hours, Venue } from './hours.ts';
 import type { Railroad, Terminal } from './types.ts';
 
@@ -34,8 +35,13 @@ export interface Place {
     /** Where to change trains, when there's no direct one. */
     change?: string;
   };
+  /** For places past the end of the line, where the train meets a ferry. */
+  boat?: Boat;
   link: { label: string; url: string };
 }
+
+/** "Beacon by train", for page titles and shared links. */
+export const titleOf = (p: Place) => (p.name.includes('by ferry') ? p.name : `${p.name} by ${p.boat ? 'train and ferry' : p.railroad === 'ferry' ? 'ferry' : 'train'}`);
 
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
@@ -44,6 +50,7 @@ const h = (open: number, close: number): Hours => [open * 60, close * 60];
 const HUDSON = { railroad: 'mnr', line: 'Hudson Line', routes: ['1'] as string[], color: '#00843D' } as const;
 const NEW_HAVEN = { railroad: 'mnr', line: 'New Haven Line', routes: ['3'] as string[], color: '#D6002F' } as const;
 const SUBWAY = { railroad: 'subway', zone: 0, routes: [] as string[] } as const;
+const FERRY = { railroad: 'ferry', zone: 0, routes: [] as string[] } as const;
 const COAST = { railroad: 'njt', line: 'North Jersey Coast Line', routes: ['11', '12'] as string[], color: '#0077A8' } as const;
 
 export const PLACES: Place[] = [
@@ -437,5 +444,73 @@ export const PLACES: Place[] = [
       source: 'https://www.brooklynmuseum.org/visit/faqs', checked: '2026-12-25',
     },
     link: { label: 'Brooklyn Museum', url: 'https://www.brooklynmuseum.org' },
+  },
+  {
+    id: 'rockaway-ferry', name: 'Rockaway by ferry', stopId: '88', ...FERRY, line: 'Rockaway route', color: '#4E008E',
+    kinds: ['water'], months: [5, 6, 7, 8, 9, 10], monthsLabel: 'May to October',
+    pitch: "An hour on the water, past the Statue of Liberty and under the Verrazzano, with an ocean beach at the end.",
+    todo: [
+      "Sit on the top deck for the harbor and the bridge.",
+      "Swim, or walk the boardwalk.",
+      "Watch the surfers, whose beach starts around Beach 92nd Street.",
+    ],
+    notes: {
+      summer: 'Lines for the boat can be long on hot weekends, so get to the pier early. The beach is free.',
+      fall: 'Swimming ends in mid-September. The boardwalk stays open.',
+      winter: 'The ride is the reason to go. It gets windy on deck and on the boardwalk.',
+    },
+    walk: 'About 10 minutes across the peninsula to the ocean, from the landing at Beach 108th Street.',
+    link: { label: 'Rockaway route and alerts', url: 'https://www.ferry.nyc/routes-and-schedules/rockaway-soundview/' },
+  },
+  {
+    id: 'governors-island', name: 'Governors Island', stopId: '65', ...FERRY, line: 'South Brooklyn route', color: '#8A6500',
+    kinds: ['outdoors', 'water'], months: [4, 5, 6, 7, 8, 9, 10], monthsLabel: 'April to October',
+    pitch: "A car-free island in the harbor, with old forts, big lawns and hills that look out at the Statue of Liberty.",
+    todo: [
+      "Climb Outlook Hill for the harbor view.",
+      "Walk or bike the loop around the shore.",
+      "See Fort Jay and Castle Williams.",
+    ],
+    notes: {
+      summer: 'The island stays open later than in the rest of the year.',
+      winter: 'The island is open, but quiet, and fewer places sell food.',
+    },
+    walk: 'The boat lands on the island.',
+    // Later in summer, but those hours for 2027 aren't confirmed.
+    venue: {
+      name: 'The island', week: Array.from({ length: 7 }, () => h(7, 18)), varies: true,
+      source: 'https://www.govisland.com/plan-your-visit', checked: '2026-12-26',
+    },
+    link: { label: 'Plan a visit to Governors Island', url: 'https://www.govisland.com/plan-your-visit' },
+  },
+  {
+    id: 'red-hook', name: 'Red Hook', stopId: '24', ...FERRY, line: 'South Brooklyn route', color: '#8A6500',
+    kinds: ['town', 'water'], months: ALL, monthsLabel: 'All year',
+    pitch: "Cobblestone streets and brick warehouses on the Brooklyn waterfront, with places to eat and a pier facing the Statue of Liberty.",
+    todo: [
+      "See the Statue of Liberty from Louis Valentino Jr. Pier.",
+      "Eat and browse along Van Brunt Street.",
+      "Look around the old brick warehouses by the water.",
+    ],
+    notes: { winter: 'Check hours before you go. Some places close early in the week.' },
+    walk: 'About 10 minutes to Van Brunt Street from the landing at Atlantic Basin.',
+    link: { label: 'South Brooklyn route and alerts', url: 'https://www.ferry.nyc/routes-and-schedules/south-brooklyn/' },
+  },
+  {
+    id: 'ocean-beach', name: 'Ocean Beach, Fire Island', railroad: 'lirr', stopId: '26', zone: 10, line: 'Montauk Branch and ferry', routes: ['5', '1'], color: '#1F6FB2',
+    boat: FIRE_ISLAND,
+    kinds: ['water', 'town'], months: [6, 7, 8], monthsLabel: 'June to August',
+    pitch: "A car-free village on a barrier island, with the ocean on one side and the bay on the other. You take a train, then a boat.",
+    todo: [
+      "Spend the day on the ocean beach.",
+      "Have lunch near the dock.",
+      "Walk to the next villages along the sand.",
+    ],
+    notes: {
+      summer: 'Boats run from early morning until late at night, and fill up on weekends.',
+      winter: 'A few boats run each day, and most of the village is closed.',
+    },
+    walk: 'At Bay Shore, the ferry is about a mile south of the train: 20 minutes on foot, or a short taxi ride. Taxis meet the trains. On the island, the ocean is a few blocks from the dock.',
+    link: { label: 'Fire Island Ferries schedule and tickets', url: 'https://fireislandferries.com/schedules/ocean-beach/' },
   },
 ];

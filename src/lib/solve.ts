@@ -12,6 +12,7 @@ export const TERMINAL_STOPS: Record<Railroad, Partial<Record<Terminal, string>>>
   njt: { penn: '105' },
   // Each subway place has its own starting station: see `subway` in places.ts.
   subway: {},
+  ferry: { pier11: '87' },
 };
 
 /** Every trip to and from each of a railroad's places on one day. */

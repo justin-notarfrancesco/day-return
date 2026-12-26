@@ -1,9 +1,9 @@
 # Day Return
 
-Day trips from New York by train. Pick a day, and see where you can go from Grand Central, Penn
-Station or Herald Square, how long you'd have there, and what the round trip costs.
+Day trips from New York by train and ferry. Pick a day, and see where you can go from Grand Central, Penn
+Station, Herald Square or the ferry pier at Wall Street, how long you'd have there, and what the round trip costs.
 
-This is a first version: 21 places on Metro-North, the Long Island Rail Road, NJ Transit and the subway.
+This is a first version: 25 places on Metro-North, the Long Island Rail Road, NJ Transit, the subway, NYC Ferry and the Fire Island ferry.
 
 ## Run it
 
@@ -18,8 +18,8 @@ npm run build
 ## How it works
 
 - `/data/schedule` gives the browser one railroad's trips for one date. Nothing is downloaded by hand or at build time.
-- `api/refresh-schedules.ts` runs four times a day, starting around 4:30 AM New York time (see `vercel.json`). It asks the MTA and
-  NJ Transit for their latest schedule files, works out every sensible trip (including changes), and saves the result
+- `api/refresh-schedules.ts` runs four times a day, starting around 4:30 AM New York time (see `vercel.json`). It asks the MTA,
+  NJ Transit and NYC Ferry for their latest schedule files, works out every sensible trip (including changes), and saves the result
   to a private Vercel Blob store, `day-return-schedules`. If a file hasn't changed, it isn't downloaded again.
   If a railroad fails, its last good copy stays. Run it by hand from the project's Schedules page in Vercel.
 - Keep the site's own addresses out of `/api`. Vercel reserves it once the top-level `api` folder exists, and they'd 404.
@@ -41,6 +41,17 @@ npm run build
 - Each subway place has one starting station, set in `places.ts`, so places are easy to compare.
 - Trains come every few minutes, so the site shows how often they run and lets people pick a time, not a train.
 - Times are scheduled, not live. Trip pages more than a week ahead say that track work isn't included yet.
+
+### The ferries
+
+- NYC Ferry publishes a schedule file, so it works like a railroad. Every trip starts at Wall St/Pier 11.
+- That file repeats the current timetable to the end of next year, but the boats change with the seasons. `build.ts` keeps
+  only the next 60 days, and later dates show as a sample.
+- Fire Island Ferries has no schedule file. `src/lib/boats.ts` holds its Ocean Beach times, copied by hand, and joins
+  them to LIRR trains at Bay Shore, with 25 minutes to walk to the dock. Live LIRR times count, so a late train shows a missed boat.
+- **Copy in the new boat times each season** from https://fireislandferries.com/schedules/ocean-beach/ and keep the old ones.
+  Until then, the site shows the last ones it has for that time of year and says so.
+- No boat times were found for April 10 to May 14 or September 9 to November 8.
 
 ### Live times
 
@@ -76,6 +87,11 @@ Dates past the published schedules use a recent day with the same weekday, marke
 - Say when live data was last updated if it could be more than a minute old.
 - Don't use MTA logos, maps or symbols without a license.
 - Terms: https://www.mta.info/developers/terms-and-conditions
+
+## NYC Ferry's rules
+
+- It lets apps use its schedule file, keeps all rights to it, and can withdraw permission.
+- Terms: https://www.ferry.nyc/developer-tools/
 
 ## NJ Transit's rules
 

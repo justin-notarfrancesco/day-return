@@ -2,12 +2,19 @@
 import { createHash } from 'node:crypto';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { Train } from '../router.ts';
+import { addDays, newYorkNow, weekday } from '../dates.ts';
 import { DAY, NIGHT, solveDay } from '../solve.ts';
 import { hasLive } from '../railroads.ts';
 import type { DayFile, Network, Railroad } from '../types.ts';
 
 /** NJ Transit's file also has light rail and lines we don't use: keep the Northeast Corridor, Coast Line and Princeton shuttle. */
 const NJT_ROUTES = new Set(['10', '11', '12', '15']);
+
+/**
+ * NYC Ferry's file repeats the current timetable to the end of next year, but the boats change with the
+ * seasons. Past this many days, treat its dates as unpublished, so the site calls them a sample.
+ */
+const FERRY_DAYS = 60;
 
 /** NJ Transit shouts its station names. */
 const stationName = (name: string) => (name === name.toUpperCase()
@@ -54,10 +61,23 @@ export function buildTimetable(railroad: Railroad, file: Uint8Array): Timetable 
   const names = Object.fromEntries(table('stops').map((s) => [s.stop_id!, railroad === 'njt' ? stationName(s.stop_name!.trim()) : s.stop_name!.trim()]));
 
   const services = new Map<string, Set<string>>();
+  const servicesOn = (date: string) => { if (!services.has(date)) services.set(date, new Set()); return services.get(date)!; };
+  // Railroads list every date a train runs. NYC Ferry has a weekly calendar, and lists only the exceptions.
+  const calendar = railroad === 'ferry' ? table('calendar') : [];
+  if (calendar.length) {
+    const WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const yesterday = addDays(newYorkNow().date, -1);
+    // One more than we keep, for the last day's late boats.
+    for (let i = 0; i <= FERRY_DAYS + 1; i++) {
+      const date = addDays(yesterday, i);
+      const day = date.replaceAll('-', '');
+      for (const c of calendar) if (c[WEEK[weekday(date)]!] === '1' && c.start_date! <= day && c.end_date! >= day) servicesOn(day).add(c.service_id!);
+    }
+  }
   for (const r of table('calendar_dates')) {
-    if (r.exception_type !== '1') continue;
-    if (!services.has(r.date!)) services.set(r.date!, new Set());
-    services.get(r.date!)!.add(r.service_id!);
+    if (calendar.length && !services.has(r.date!)) continue;
+    if (r.exception_type === '1') servicesOn(r.date!).add(r.service_id!);
+    else if (calendar.length) servicesOn(r.date!).delete(r.service_id!);
   }
   const stops = new Map<string, Record<string, string>[]>();
   for (const r of table('stop_times')) {

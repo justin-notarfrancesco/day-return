@@ -48,6 +48,13 @@ Size: S is a small change, M is moderate, L is the big one.
 - [ ] **City Island (M).** It needs a bus from Pelham Bay Park.
 - [ ] **Start from your own station (L).**
 
+## 7. Ferries
+
+- [x] **First four places.** Rockaway, Governors Island and Red Hook on NYC Ferry, and Ocean Beach on Fire Island.
+- [ ] **Summer 2027 boat times for Fire Island (S).** Copy them into `src/lib/boats.ts` once they're out, usually in spring.
+- [ ] **Live NYC Ferry times and alerts (M).** It has a public live feed.
+- [ ] **More of Fire Island (M).** The Sayville ferries to Cherry Grove, the Pines and Sailors Haven publish times only as PDFs.
+
 ## Not doing
 
 - Yankee Stadium, for now. Events and tickets are too close to Justin's day job.

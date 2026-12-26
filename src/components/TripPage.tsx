@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
-import type { Place } from '../lib/places.ts';
+import { boatsOn } from '../lib/boats.ts';
+import { titleOf, type Place } from '../lib/places.ts';
 import { MONTHS, addDays, longDate, monthOf, newYorkNow, seasonOf } from '../lib/dates.ts';
 import { fareFor } from '../lib/fares.ts';
 import { PHOTOS, photoSet, photoUrl } from '../lib/photos.ts';
@@ -71,7 +72,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
     // Name the chosen trains, so the link still shows them if the suggested ones change.
     if (out && back) { url.searchParams.set('out', keyOf(out)); url.searchParams.set('back', keyOf(back)); }
     try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `${place.name} by train`, url: url.href });
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: titleOf(place), url: url.href });
       else { await navigator.clipboard.writeText(url.href); setShared('Link copied'); }
     } catch (error) {
       if ((error as Error).name !== 'AbortError') setShared("Couldn't copy. Use the address bar instead.");
@@ -99,7 +100,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
           </div>
         </div>
         <dl>
-          <div><dt>From the station</dt><dd>{place.walk}</dd></div>
+          <div><dt>{place.boat ? 'Getting to the boat' : place.railroad === 'ferry' ? 'From the landing' : 'From the station'}</dt><dd>{place.walk}</dd></div>
           <div><dt>Best time to go</dt><dd>{place.monthsLabel}</dd></div>
           {note && <div><dt>In {MONTHS[month - 1]}</dt><dd>{note}</dd></div>}
         </dl>
@@ -122,6 +123,9 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
     </section>
   );
   const { name: railroad, app, buy } = RAILROADS[place.railroad];
+  const boat = place.boat && boatsOn(place.boat, date);
+  /** What takes you there, where the page would otherwise say train. */
+  const ride = place.boat ? 'trip' : place.railroad === 'ferry' ? 'boat' : 'train';
   const freshness = today && (!hasLive(place.railroad) ? (
     <p className="notice"><strong>Scheduled times.</strong> This page can't see delays or cancellations on {railroad} yet. Check {app} before you leave.</p>
   ) : <LiveLine live={live ? { [place.railroad]: live } : {}} railroads={[place.railroad]} />);
@@ -133,7 +137,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
         {!loading && freshness}
         {news}
         <div className="message" role="status">
-          {loading ? <TrainLoader /> : <><h2>No round trip works {today ? 'for the rest of today' : `on ${longDate(date)}`}</h2><p>Go back and try another day{today ? '' : ' or an earlier start'}.</p></>}
+          {loading ? <TrainLoader /> : <><h2>No round trip works {today ? 'for the rest of today' : `on ${longDate(date)}`}</h2><p>{place.boat && !boat ? `We don't have a boat timetable for this time of year. Check with ${place.boat.operator}.` : `Go back and try another day${today ? '' : ' or an earlier start'}.`}</p></>}
         </div>
       </article>
     );
@@ -146,6 +150,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
   const from = Math.floor((out.depart - 15) / 60) * 60;
   const to = Math.ceil((back.arrive + 15) / 60) * 60;
   const often = place.railroad === 'subway' ? everyMinutes(returns, back.depart) : undefined;
+  const Ride = ride[0]!.toUpperCase() + ride.slice(1);
   const broken = !!(out.problem || back.problem);
   const outLeft = today && out.depart < now;
 
@@ -160,8 +165,8 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
     const other = journey.problem && instead(list, journey);
     return (
       <div className="notice alarm" role="status">
-        <p><strong>Your train {way}:</strong> {journey.problem ? explain(journey) : `${clock(dueOut(journey))}, ${status.text[0]!.toLowerCase()}${status.text.slice(1)}.`}</p>
-        {journey.problem && !other && <p>No other train works today.</p>}
+        <p><strong>Your {ride} {way}:</strong> {journey.problem ? explain(journey) : `${clock(dueOut(journey))}, ${status.text[0]!.toLowerCase()}${status.text.slice(1)}.`}</p>
+        {journey.problem && !other && <p>No other {ride} works today.</p>}
         {other && <button className="button" onClick={() => pick(other)}>Switch to the {clock(other.depart)}{other.terminal !== journey.terminal && ` ${way === 'out' ? 'from' : 'to'} ${TERMINALS[other.terminal]}`}</button>}
       </div>
     );
@@ -186,16 +191,17 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
         <div className="summary">
           <h2>{longDate(date)}</h2>
           {freshness}
-          {service!.sample && <p className="notice"><strong>Sample times.</strong> This timetable isn't out yet, so these trains are from {longDate(service!.date)}. Check again closer to the day.</p>}
+          {service!.sample && <p className="notice"><strong>Sample times.</strong> This timetable isn't out yet, so these {place.railroad === 'ferry' ? 'boats' : 'trains'} are from {longDate(service!.date)}. Check again closer to the day.</p>}
+          {place.boat && boat && <p className="notice">{boat.sample && <><strong>Last season's boats.</strong> The boat timetable for this day isn't out yet, so these are the times from the last one. </>}{place.boat.operator} can change its boats without notice, and this page can't see delays on the water. Check its site before you go.</p>}
           {place.subway && !service!.sample && date > addDays(newYorkNow().date, 7) && <p className="notice">Planned track work isn't in these times yet. It's usually added about a week ahead, so check again closer to the day.</p>}
           {!outLeft && trouble('out', out, outs, pickOut)}
           {trouble('home', back, returns, pickBack)}
           {!broken && strip}
           {!broken && <dl className="facts">
             <div><dt>Time there</dt><dd>{duration(stay)}{hours && !hours.warn && <small>{hours.text}{place.venue!.varies && ' Hours can change by season.'}</small>}</dd></div>
-            <div><dt>Fare for one adult</dt><dd>{money(fare.total)}<small>{fare.dayPass ? 'Day Pass, cheaper than two tickets' : `${money(fare.out)} out, ${money(fare.back)} back`}</small></dd></div>
+            <div><dt>Fare for one adult</dt><dd>{money(fare.total)}<small>{fare.dayPass ? `Day Pass${fare.boat ? ` ${money(fare.total - fare.boat)}` : ''}, cheaper than two tickets` : `${money(fare.out)} out, ${money(fare.back)} back`}{fare.boat && `, plus ${money(fare.boat)} for a round trip on the boat`}</small></dd></div>
             {place.subway ? <div><dt>If you miss your train home</dt><dd>{often ? `${often} min wait` : 'Another will come'}<small>About how often they come then. The subway runs all night, but less often.</small></dd></div>
-            : <div><dt>If you miss your train home</dt><dd>{next[0] ? clock(next[0].depart) : 'No later train'}<small>{!next[0] ? 'Yours is the last one' : next[0].depart === final.depart ? "That's the last one" : `The last one is ${clock(final.depart)}`}</small></dd></div>}
+            : <div><dt>If you miss your {place.boat ? 'boat' : ride} home</dt><dd>{next[0] ? clock(next[0].depart) : `No later ${place.boat ? 'boat' : ride}`}<small>{!next[0] ? 'Yours is the last one' : next[0].depart === final.depart ? "That's the last one" : `The last one is ${clock(final.depart)}`}</small></dd></div>}
           </dl>}
           {wide && actions}
           {news}
@@ -203,7 +209,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
         <div className="choices">
           {!wide && (
             <div className="trip-bar">
-              {broken ? <strong className="late">{out.problem ? `Train out: ${statusOf(out)!.text}` : `Train home: ${statusOf(back)!.text}`}</strong> : <>{strip}<strong>{money(fare.total)}</strong></>}
+              {broken ? <strong className="late">{out.problem ? `${Ride} out: ${statusOf(out)!.text}` : `${Ride} home: ${statusOf(back)!.text}`}</strong> : <>{strip}<strong>{money(fare.total)}</strong></>}
             </div>
           )}
           {place.subway ? (
@@ -213,8 +219,8 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
             </>
           ) : (
             <>
-              <TrainList name="Train out" journeys={outs} chosen={out} pick={pickOut} {...list} />
-              <TrainList name="Train home" journeys={returns} chosen={back} pick={pickBack} late={by} {...list} />
+              <TrainList name={`${Ride} out`} what={ride} journeys={outs} chosen={out} pick={pickOut} {...list} />
+              <TrainList name={`${Ride} home`} what={ride} journeys={returns} chosen={back} pick={pickBack} late={by} {...list} />
             </>
           )}
         </div>
