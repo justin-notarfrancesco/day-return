@@ -17,11 +17,12 @@ npm run build
 
 ## How it works
 
-- `/api/schedule` gives the browser one railroad's trips for one date. Nothing is downloaded by hand or at build time.
+- `/data/schedule` gives the browser one railroad's trips for one date. Nothing is downloaded by hand or at build time.
 - `api/refresh-schedules.ts` runs every day around 4:30 AM New York time (see `vercel.json`). It asks the MTA and
   NJ Transit for their latest schedule files, works out every sensible trip (including changes), and saves the result
   to a private Vercel Blob store, `day-return-schedules`. If a file hasn't changed, it isn't downloaded again.
   If a railroad fails, its last good copy stays. Run it by hand from the project's Schedules page in Vercel.
+- Keep the site's own addresses out of `/api`. Vercel reserves it once the top-level `api` folder exists, and they'd 404.
 - `src/lib/schedule` does that work. Adding a place makes the next visit fetch the schedules again.
   Raise `RULES` in `refresh.ts` after changing how trips are worked out.
 - On your own computer the copies go in `.cache/schedules`. The first visit fetches them, and NJ Transit can take
@@ -34,7 +35,7 @@ npm run build
 
 ### Live times
 
-For trips today, the page asks `/api/live` for Metro-North and the LIRR every 30 seconds while it's on screen.
+For trips today, the page asks `/data/live` for Metro-North and the LIRR every 30 seconds while it's on screen.
 NJ Transit trips show scheduled times until its developer account is approved.
 
 - `src/lib/live/feed.ts` reads the MTA's live train times and service alerts, and matches trains by

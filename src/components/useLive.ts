@@ -35,7 +35,7 @@ export function useLive(date: string, today: string): LiveState {
     const check = async (railroad: Railroad) => {
       let day: LiveDay | undefined;
       try {
-        const response = await fetch(`/api/live?railroad=${railroad}`, { signal: AbortSignal.timeout(15_000) });
+        const response = await fetch(`/data/live?railroad=${railroad}`, { signal: AbortSignal.timeout(15_000) });
         if (response.ok) day = await response.json();
         if (day?.date !== today) day = undefined;
       } catch { /* Shown below as failed. */ }

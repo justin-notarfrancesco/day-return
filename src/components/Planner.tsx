@@ -68,7 +68,7 @@ function write(search: Search, push: boolean) {
 
 const cache = new Map<string, Promise<ScheduleDay>>();
 function load(railroad: Railroad, date: string): Promise<ScheduleDay> {
-  const url = `/api/schedule?${new URLSearchParams({ railroad, date })}`;
+  const url = `/data/schedule?${new URLSearchParams({ railroad, date })}`;
   if (!cache.has(url)) {
     const request = fetch(url).then((r) => {
       if (!r.ok) throw new Error(`${url} returned ${r.status}`);
