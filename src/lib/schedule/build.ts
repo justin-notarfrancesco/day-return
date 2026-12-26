@@ -1,28 +1,11 @@
-/**
- * Downloads the railroads' published schedules and works out the trips this site needs.
- *
- * public/timetable   what the browser reads: trips for each day
- * src/data/network   what the server reads: every train, so it can redo a day with live times
- *
- * The MTA and NJ Transit both ask apps to serve data from their own server, so the browser never contacts them.
- * With --keep, a railroad whose download fails keeps its last good schedules instead of stopping a build.
- */
+/** Turns a railroad's published schedule file into the trips this site needs. */
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { unzipSync, strFromU8 } from 'fflate';
-import type { Train } from '../src/lib/router.ts';
-import { DAY, NIGHT, solveDay } from '../src/lib/solve.ts';
-import { ALL_RAILROADS, hasLive } from '../src/lib/railroads.ts';
-import type { Network, Railroad, TimetableIndex } from '../src/lib/types.ts';
+import type { Train } from '../router.ts';
+import { DAY, NIGHT, solveDay } from '../solve.ts';
+import { hasLive } from '../railroads.ts';
+import type { DayFile, Network, Railroad } from '../types.ts';
 
-const OUT = new URL('../public/timetable/', import.meta.url);
-const NETWORK = new URL('../src/data/network/', import.meta.url);
-const FEEDS: Record<Railroad, string> = {
-  mnr: 'https://rrgtfsfeeds.s3.amazonaws.com/gtfsmnr.zip',
-  lirr: 'https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip',
-  njt: 'https://www.njtransit.com/rail_data.zip',
-};
 /** NJ Transit's file also has light rail and lines we don't use: keep the Northeast Corridor, Coast Line and Princeton shuttle. */
 const NJT_ROUTES = new Set(['10', '11', '12', '15']);
 
@@ -57,28 +40,16 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex').s
 interface Trip extends Train {
   trip: string;
 }
-interface Built {
-  /** File name to contents, for the browser and the server. */
-  files: Map<string, { day: string; network: string }>;
+export interface Timetable {
+  /** Travel date to a key in `services`. The same day of service recurs for months. */
   days: Record<string, string>;
+  /** Trips for the browser, and every train on railroads with live times, so a day can be redone. */
+  services: Record<string, { day: DayFile; network?: Network }>;
 }
 
-/** NJ Transit's server can take minutes or stall, so be patient and try twice. */
-async function download(url: string, tries = 2): Promise<Uint8Array> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(150_000) });
-    if (!response.ok) throw new Error(`${url} returned ${response.status}`);
-    return new Uint8Array(await response.arrayBuffer());
-  } catch (error) {
-    if (tries > 1) return download(url, tries - 1);
-    throw error;
-  }
-}
-
-async function build(railroad: Railroad): Promise<Built> {
-  const files: Built['files'] = new Map();
-  const days: Built['days'] = {};
-  const zip = unzipSync(await download(FEEDS[railroad]));
+export function buildTimetable(railroad: Railroad, file: Uint8Array): Timetable {
+  const result: Timetable = { days: {}, services: {} };
+  const zip = unzipSync(file);
   const table = (name: string) => (zip[`${name}.txt`] || name !== 'transfers' ? parse(strFromU8(zip[`${name}.txt`]!)) : []);
   const names = Object.fromEntries(table('stops').map((s) => [s.stop_id!, railroad === 'njt' ? stationName(s.stop_name!.trim()) : s.stop_name!.trim()]));
 
@@ -116,7 +87,6 @@ async function build(railroad: Railroad): Promise<Built> {
   }
 
   const tripsOn = (date: string) => [...(services.get(date) ?? [])].flatMap((s) => byService.get(s) ?? []);
-  const solved = new Map<string, string>();
   for (const date of [...services.keys()].sort()) {
     const today = tripsOn(date);
     // The last date in a feed has no "next morning", so its late trains home would be missing.
@@ -139,61 +109,12 @@ async function build(railroad: Railroad): Promise<Built> {
     }));
     // The same day of service recurs for months, so work each distinct one out once.
     const key = hash(JSON.stringify([slim, timed]));
-    let name = solved.get(key);
-    if (!name) {
+    if (!result.services[key]) {
       const day = solveDay(railroad, trains, new Set(timed), names);
-      name = `${railroad}-${key}`;
-      const network: Network = { names, timed, trains: slim, day };
-      files.set(name, { day: JSON.stringify(day), network: JSON.stringify(network) });
-      solved.set(key, name);
+      result.services[key] = { day, ...(hasLive(railroad) ? { network: { names, timed, trains: slim, day } } : {}) };
     }
-    days[iso(date)] = name;
+    result.days[iso(date)] = key;
   }
-  return { files, days };
+  if (!Object.keys(result.days).length) throw new Error(`No usable dates for ${railroad}`);
+  return result;
 }
-
-async function main() {
-  const keep = process.argv.includes('--keep');
-  const previous: TimetableIndex | undefined = await readFile(new URL('index.json', OUT), 'utf8').then(JSON.parse, () => undefined);
-  // Every railroad is worked out before anything is written, so a failed download changes nothing.
-  const run = (railroad: Railroad) => new Promise<Built>((resolve, reject) => {
-    new Worker(new URL(import.meta.url), { workerData: railroad }).once('message', resolve).once('error', reject);
-  });
-  const results = await Promise.allSettled(ALL_RAILROADS.map(run));
-  const files: Built['files'] = new Map();
-  const index: TimetableIndex = { fetched: new Date().toISOString(), days: {} as TimetableIndex['days'] };
-  results.forEach((result, i) => {
-    const railroad = ALL_RAILROADS[i]!;
-    const old = previous?.days[railroad];
-    if (result.status === 'fulfilled' && Object.keys(result.value.days).length) {
-      index.days[railroad] = result.value.days;
-      for (const [name, file] of result.value.files) files.set(name, file);
-    } else {
-      const reason = result.status === 'rejected' ? result.reason : `No usable dates for ${railroad}`;
-      if (!keep || !old) throw reason;
-      console.warn(`Couldn't update ${railroad}, so its last good schedules stay. ${reason}`);
-      index.days[railroad] = old;
-      // The page warns when schedules are old, so go by the oldest.
-      index.fetched = previous!.fetched;
-    }
-    const dates = Object.keys(index.days[railroad]);
-    console.log(`${railroad}: ${dates.length} days, ${dates[0]} to ${dates.at(-1)}`);
-  });
-
-  const used = new Set(Object.values(index.days).flatMap((days) => Object.values(days)));
-  for (const folder of [OUT, NETWORK]) {
-    await mkdir(folder, { recursive: true });
-    for (const file of await readdir(folder)) if (/^[a-z]+-[0-9a-f]{10}\.json$/.test(file) && !used.has(file.slice(0, -5))) await rm(new URL(file, folder));
-  }
-  for (const [name, { day, network }] of files) {
-    await writeFile(new URL(`${name}.json`, OUT), day);
-    // Only railroads with live times need every train on the server.
-    if (hasLive(name.split('-')[0] as Railroad)) await writeFile(new URL(`${name}.json`, NETWORK), network);
-  }
-  await writeFile(new URL('index.json', OUT), JSON.stringify(index));
-  await writeFile(new URL('index.json', NETWORK), JSON.stringify(index));
-  console.log(`${files.size} files, ${Math.round([...files.values()].reduce((n, f) => n + f.day.length, 0) / 1024)} KB for browsers`);
-}
-
-if (!isMainThread) parentPort!.postMessage(await build(workerData as Railroad));
-else await main();

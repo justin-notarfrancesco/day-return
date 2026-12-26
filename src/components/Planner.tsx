@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PLACES, type Kind } from '../lib/places.ts';
-import { MONTHS, WEEKDAYS, daysIn, holiday, isIso, longDate, monthOf, monthsFrom, newYorkNow, seasonOf, serviceDate, suggestDay, toIso, weekday, yearOf } from '../lib/dates.ts';
+import { MONTHS, WEEKDAYS, daysIn, holiday, isIso, longDate, monthOf, monthsFrom, newYorkNow, seasonOf, suggestDay, toIso, weekday, yearOf } from '../lib/dates.ts';
 import { fareFor } from '../lib/fares.ts';
 import { photoSet, photoUrl } from '../lib/photos.ts';
 import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railroads.ts';
 import { bestTrip, clock, dueOut, duration, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
-import type { Alert, DayFile, Railroad, TimetableIndex } from '../lib/types.ts';
+import type { Alert, DayFile, Railroad, ScheduleDay } from '../lib/types.ts';
 import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
 import { LiveLine } from './LiveLine.tsx';
@@ -66,17 +66,18 @@ function write(search: Search, push: boolean) {
   history[push ? 'pushState' : 'replaceState'](null, '', `?${q}`);
 }
 
-const cache = new Map<string, Promise<unknown>>();
-function load<T>(name: string): Promise<T> {
-  if (!cache.has(name)) {
-    const request = fetch(`/timetable/${name}.json`).then((r) => {
-      if (!r.ok) throw new Error(`Timetable ${name} returned ${r.status}`);
-      return r.json();
+const cache = new Map<string, Promise<ScheduleDay>>();
+function load(railroad: Railroad, date: string): Promise<ScheduleDay> {
+  const url = `/api/schedule?${new URLSearchParams({ railroad, date })}`;
+  if (!cache.has(url)) {
+    const request = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`${url} returned ${r.status}`);
+      return r.json() as Promise<ScheduleDay>;
     });
-    request.catch(() => cache.delete(name));
-    cache.set(name, request);
+    request.catch(() => cache.delete(url));
+    cache.set(url, request);
   }
-  return cache.get(name) as Promise<T>;
+  return cache.get(url)!;
 }
 
 export interface Service {
@@ -88,7 +89,8 @@ export interface Service {
 }
 interface Loaded {
   for: string;
-  fetched: string;
+  /** When the oldest of the schedules was last confirmed. */
+  checked: number;
   service: Partial<Record<Railroad, Service>>;
 }
 
@@ -133,16 +135,18 @@ export default function Planner() {
     let current = true;
     setFailed(false);
     (async () => {
-      const index = await load<TimetableIndex>('index');
-      const service: Loaded['service'] = {};
-      await Promise.all(ALL_RAILROADS.map(async (railroad) => {
-        const day = serviceDate(date, Object.keys(index.days[railroad]));
-        if (day) service[railroad] = { ...day, trains: await load<DayFile>(index.days[railroad][day.date]!) };
-      }));
-      if (current) setLoaded({ for: date, fetched: index.fetched, service });
+      const days = await Promise.all(ALL_RAILROADS.map((railroad) => load(railroad, date)));
+      if (!current) return;
+      setLoaded({ for: date, checked: Math.min(...days.map((d) => d.checked)), service: Object.fromEntries(ALL_RAILROADS.map((r, i) => [r, days[i]])) });
     })().catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [date, attempt]);
+
+  // The footer is part of the static page, so the date is filled in once it's known.
+  useEffect(() => {
+    const updated = document.getElementById('updated');
+    if (updated && loaded) updated.textContent = `, last checked ${new Date(loaded.checked).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' })}`;
+  }, [loaded]);
 
   const ready = loaded?.for === date;
   const service = useMemo(() => {
@@ -176,7 +180,7 @@ export default function Planner() {
   }, [service, search, after, month, date]);
 
   const special = holiday(date);
-  const oldCopy = loaded && Date.now() - Date.parse(loaded.fetched) > 4 * 86_400_000;
+  const oldCopy = loaded && Date.now() - loaded.checked > 4 * 86_400_000;
   const sampled = trips.filter((t) => service[t.place.railroad]?.sample).length;
   const notLive = ALL_RAILROADS.filter((r) => !hasLive(r) && trips.some((t) => t.place.railroad === r));
   const mixed = sampled > 0 && sampled < trips.length;

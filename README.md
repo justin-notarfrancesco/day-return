@@ -13,13 +13,19 @@ npm run dev        # http://localhost:4340
 npm test
 npm run check
 npm run build
-npm run timetable  # download the latest schedules (a few seconds)
 ```
 
 ## How it works
 
-- `scripts/timetable.ts` downloads the MTA's and NJ Transit's schedules, works out every sensible trip (including
-  changes), and writes them to `public/timetable`. The browser only reads those files.
+- `/api/schedule` gives the browser one railroad's trips for one date. Nothing is downloaded by hand or at build time.
+- `api/refresh-schedules.ts` runs every day around 4:30 AM New York time (see `vercel.json`). It asks the MTA and
+  NJ Transit for their latest schedule files, works out every sensible trip (including changes), and saves the result
+  to a private Vercel Blob store, `day-return-schedules`. If a file hasn't changed, it isn't downloaded again.
+  If a railroad fails, its last good copy stays. Run it by hand from the project's Schedules page in Vercel.
+- `src/lib/schedule` does that work. Adding a place makes the next visit fetch the schedules again.
+  Raise `RULES` in `refresh.ts` after changing how trips are worked out.
+- On your own computer the copies go in `.cache/schedules`. The first visit fetches them, and NJ Transit can take
+  several minutes. Delete the folder to get newer ones.
 - `src/lib/router.ts` finds the trips. Changes need 5 minutes unless the railroad lists a tighter one.
 - `src/lib/places.ts` holds the places: best months, notes by season, usual closing days and walks.
 - `src/lib/photos.ts` holds each photo's description, photographer and license. The files are in
@@ -33,7 +39,7 @@ NJ Transit trips show scheduled times until its developer account is approved.
 
 - `src/lib/live/feed.ts` reads the MTA's live train times and service alerts, and matches trains by
   the number riders see.
-- `src/lib/live/apply.ts` puts the live times on the day's full timetable (`src/data/network`) and
+- `src/lib/live/apply.ts` puts the live times on the day's full timetable and
   finds the trips again. A canceled express brings up the slower train behind it, and connections use
   real times.
 - `src/lib/live/fetch.ts` shares one answer between visitors for 15 seconds, and refuses data more
@@ -46,11 +52,10 @@ NJ Transit trips show scheduled times until its developer account is approved.
 
 The month starts on the current one, and places that don't suit it are left out unless you ask.
 
-## Before it goes online
+## Still to check
 
-- **Schedule a nightly deploy.** Every build downloads the latest schedules, and keeps the last good
-  ones if that fails. The MTA updates them every few days, so the site needs a build each night.
-  Dates past the published schedules use a recent day with the same weekday, marked as a sample.
+Dates past the published schedules use a recent day with the same weekday, marked as a sample.
+
 - **Check the walking times and place notes in person or with each venue.** Some are estimates.
 - **Check the fares each January and July.**
 

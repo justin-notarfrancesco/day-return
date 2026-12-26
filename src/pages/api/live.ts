@@ -1,10 +1,8 @@
 import type { APIRoute } from 'astro';
+import { json } from '../../lib/json.ts';
 import { getLive } from '../../lib/live/fetch.ts';
 
 export const prerender = false;
-
-const json = (body: unknown, status: number, cache: string) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': cache } });
 
 export const GET: APIRoute = async ({ url }) => {
   const railroad = url.searchParams.get('railroad');

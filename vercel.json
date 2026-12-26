@@ -1,4 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "astro"
+  "framework": "astro",
+  "functions": {
+    "api/refresh-schedules.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "refresh-schedules": {
+      "schedule": "30 4 * * *",
+      "timezone": "America/New_York",
+      "function": "api/refresh-schedules"
+    }
+  }
 }

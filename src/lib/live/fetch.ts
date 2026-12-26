@@ -1,7 +1,7 @@
-import index from '../../data/network/index.json';
 import { DAY } from '../solve.ts';
 import { newYorkNow, startOfDay } from '../dates.ts';
-import type { LiveDay, LiveRailroad, Network, TimetableIndex } from '../types.ts';
+import type { LiveDay, LiveRailroad } from '../types.ts';
+import { networkFor } from '../schedule/read.ts';
 import { liveDay } from './apply.ts';
 import { readAlerts, readTrains, suspendedRoutes } from './feed.ts';
 
@@ -15,7 +15,6 @@ const REUSE = 15_000;
 /** Data older than this isn't live, whatever the feed says. */
 const TOO_OLD = 180;
 
-const networks = import.meta.glob<Network>('../../data/network/*-*.json', { import: 'default' });
 const recent = new Map<LiveRailroad, { at: number; day: Promise<LiveDay> }>();
 
 export function getLive(railroad: LiveRailroad): Promise<LiveDay> {
@@ -36,9 +35,6 @@ async function get(url: string): Promise<Response> {
 
 async function load(railroad: LiveRailroad): Promise<LiveDay> {
   const { date } = newYorkNow();
-  const name = (index as TimetableIndex).days[railroad][date];
-  const network = name && networks[`../../data/network/${name}.json`];
-  if (!network) throw new Error(`No ${railroad} timetable for ${date}`);
   const now = Date.now() / 1000;
   const endOfDay = startOfDay(date) + (DAY + 180) * 60;
   const [trains, alerts, saved] = await Promise.all([
@@ -48,7 +44,7 @@ async function load(railroad: LiveRailroad): Promise<LiveDay> {
       console.error(`Couldn't read ${railroad} alerts`, error);
       return undefined;
     }),
-    network(),
+    networkFor(railroad, date),
   ]);
   if (now - trains.made > TOO_OLD) throw new Error(`The ${railroad} feed stopped updating at ${new Date(trains.made * 1000).toISOString()}`);
   // An alert that starts later today shouldn't take trains off the board yet.

@@ -45,12 +45,17 @@ export interface Trains {
   back: Journey[];
 }
 
-/** Destination id to trains. One file per distinct day of service. */
+/** Destination id to trains, for one day of service. */
 export type DayFile = Record<string, Trains>;
 
-export interface TimetableIndex {
-  fetched: string;
-  days: Record<Railroad, Record<string, string>>;
+/** One railroad's trips for a date, from its published schedules. */
+export interface ScheduleDay {
+  /** The day these trains are from. A sample stands in for a date that isn't published yet. */
+  date: string;
+  sample: boolean;
+  /** When the railroad last confirmed its schedules, in milliseconds. */
+  checked: number;
+  trains: DayFile;
 }
 
 /** Everything the server needs to work out a day again with live times. */

@@ -14,7 +14,7 @@ Size: S is a small change, M is moderate, L is the big one.
 - [x] **Choosing trains.** Lists show the chosen train and its neighbors, with earlier, later and all trains a click away.
   Changes show their length, trains leaving together are grouped, and phones keep the trip and fare in view.
 
-## Before going online
+## Still to check
 
 - [ ] **Confirm three venues' hours (S).** Dia Beacon, the New York Botanical Garden and the Bruce Museum are marked
   `varies: true` because their seasonal and holiday hours aren't confirmed. The app says "usually" and doesn't guess on holidays.

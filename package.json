@@ -8,10 +8,9 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "node scripts/timetable.ts --keep && astro build",
+    "build": "astro build",
     "check": "astro check",
-    "test": "vitest run",
-    "timetable": "node scripts/timetable.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.11",
@@ -19,6 +18,8 @@
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-semi-condensed": "^5.3.1",
     "@fontsource/damion": "^5.3.1",
+    "@vercel/blob": "^3.0.1",
+    "@vercel/schedules": "^0.1.0",
     "astro": "^7.5.3",
     "protobufjs": "^8.8.1",
     "react": "^19.3.1",
