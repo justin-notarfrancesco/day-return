@@ -93,7 +93,7 @@ select { min-height: 2.75rem; padding: 0 0.625rem; border: 1px solid var(--ink);
 .shut, .key i { background: repeating-linear-gradient(135deg, #c3cbd2 0 2px, #e9edf0 2px 7px); }
 .key { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; font-size: 0.9375rem; color: var(--soft); }
 .key i { width: 1.75rem; height: 1rem; border: 1px solid var(--soft); }
-.line-key { display: grid; gap: 0.375rem; margin: 0 0 0.75rem; font-size: 0.9375rem; color: var(--soft); }
+.line-key { display: grid; gap: 0.375rem; margin-top: 1rem; font-size: 0.9375rem; color: var(--soft); }
 .line-key div { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
 .line-key dt { min-width: 6rem; font-weight: 600; color: var(--ink); }
 .line-key dd { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
@@ -170,6 +170,27 @@ dt { font-size: 0.9375rem; color: var(--soft); }
 }
 @media (prefers-reduced-motion: reduce) { :root { transition: none; } }
 @media (forced-colors: active) { .line-key { display: none; } .train { background: CanvasText; forced-color-adjust: none; } .months [aria-pressed='true'], .days [aria-pressed='true'] { outline: 3px solid Highlight; outline-offset: -3px; } }
+
+/* The train that runs while trips load. It waits a moment, so quick loads don't flash. */
+.loader { width: 100%; margin-block: 2rem; animation: loader-in 0.3s 0.2s backwards; }
+.loader svg { display: block; width: 100%; height: 150px; }
+@media (max-width: 23rem) { .loader svg { height: 124px; } }
+.loader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.loader-hills { fill: rgb(23 32 42 / 0.08); animation: loader-pass 20s linear infinite; --tile: -400px; }
+.loader-near { fill: rgb(23 32 42 / 0.22); animation: loader-pass 8s linear infinite; --tile: -600px; }
+.loader-ties { fill: var(--soft); animation: loader-pass 0.4s linear infinite; --tile: -48px; }
+.loader-rail { stroke: var(--ink); stroke-width: 3; }
+.loader-ink { fill: var(--ink); }
+.loader-car { animation: loader-bob 0.5s ease-in-out infinite alternate; }
+.loader-wheel { fill: var(--ink); stroke: var(--page); stroke-width: 1.5; animation: loader-roll 0.5s linear infinite; }
+@keyframes loader-in { from { opacity: 0; } }
+@keyframes loader-pass { to { transform: translateX(var(--tile)); } }
+@keyframes loader-bob { to { transform: translateY(-1.5px); } }
+@keyframes loader-roll { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .loader, .loader * { animation: none; }
+  .loader-text { position: static; display: block; width: auto; height: auto; clip-path: none; margin-bottom: 1rem; }
+}
 
 /* Live trains */
 .live { display: flex; align-items: center; gap: 0.5rem; margin-block: 0.5rem 1rem; font-size: 0.9375rem; }

@@ -9,6 +9,7 @@ import type { Journey } from '../lib/types.ts';
 import { LiveLine } from './LiveLine.tsx';
 import type { Service } from './Planner.tsx';
 import { Strip } from './Strip.tsx';
+import { TrainLoader } from './TrainLoader.tsx';
 import { TrainList } from './TrainList.tsx';
 import type { LiveState } from './useLive.ts';
 
@@ -131,7 +132,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
         {!loading && freshness}
         {news}
         <div className="message" role="status">
-          {loading ? <p>Loading trains</p> : <><h2>No round trip works {today ? 'for the rest of today' : `on ${longDate(date)}`}</h2><p>Go back and try another day{today ? '' : ' or an earlier start'}.</p></>}
+          {loading ? <TrainLoader /> : <><h2>No round trip works {today ? 'for the rest of today' : `on ${longDate(date)}`}</h2><p>Go back and try another day{today ? '' : ' or an earlier start'}.</p></>}
         </div>
       </article>
     );

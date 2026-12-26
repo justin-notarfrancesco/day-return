@@ -8,6 +8,7 @@ import '@fontsource/damion/latin-400.css';
 import '../styles/global.css';
 import { PHOTOS } from '../lib/photos.ts';
 import { PLACES } from '../lib/places.ts';
+import { TrainLoader } from '../components/TrainLoader.tsx';
 import Planner from '../components/Planner.tsx';
 ---
 <!doctype html>
@@ -24,7 +25,7 @@ import Planner from '../components/Planner.tsx';
     <a class="skip" href="#trips">Skip to trips</a>
     <div class="top"><a href="/">Day Return</a></div>
     <main>
-      <Planner client:only="react"><p slot="fallback" class="message">Loading trains</p></Planner>
+      <Planner client:only="react"><TrainLoader slot="fallback" /></Planner>
       <noscript><p class="message">This page needs JavaScript to look up trains.</p></noscript>
     </main>
     <footer>

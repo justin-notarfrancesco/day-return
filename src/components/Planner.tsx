@@ -10,6 +10,7 @@ import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
 import { LiveLine } from './LiveLine.tsx';
 import { Strip } from './Strip.tsx';
+import { TrainLoader } from './TrainLoader.tsx';
 import { TripPage } from './TripPage.tsx';
 import { useLive, useNow } from './useLive.ts';
 
@@ -247,7 +248,7 @@ export default function Planner() {
         <div className="results-head">
           <div>
             <h2>{longDate(date)}</h2>
-            <p role="status">{!loaded ? 'Loading trains' : `${trips.length} ${trips.length === 1 ? 'trip fits' : 'trips fit'} your day`}</p>
+            <p role="status">{!ready ? <><span className="sr">Loading trains</span>&nbsp;</> : `${trips.length} ${trips.length === 1 ? 'trip fits' : 'trips fit'} your day`}</p>
           </div>
           <label>Sort by
             <select value={search.sort} onChange={(e) => change({ sort: e.target.value as Search['sort'] })}>{Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
@@ -257,11 +258,11 @@ export default function Planner() {
         {today && notLive.length > 0 && <p className="notice">Trips marked "Scheduled" are on {notLive.map((r) => RAILROADS[r].name).join(' and ')}, and don't show delays or cancellations. Check {notLive.map((r) => RAILROADS[r].app).join(' and ')} before you leave.</p>}
         {oldCopy && !today && <p className="notice">These schedules haven't been updated in a few days, so recent changes may be missing. Check the railroad's app before you go.</p>}
         {special && <p className="notice">It's {special}. Metro-North and LIRR fares are off-peak all day, but check that places are open.</p>}
-        {sampled > 0 && <p className="notice"><strong>Sample times.</strong> {mixed ? `The ${MONTHS[month - 1]} timetable isn't out for every line. Trips marked "Sample" use a recent ${WEEKDAYS[weekday(date)]} instead.` : `The timetable for this day isn't out yet, so these trips use a recent ${WEEKDAYS[weekday(date)]}.`}</p>}
+        {ready && sampled > 0 && <p className="notice"><strong>Sample times.</strong> {mixed ? `The ${MONTHS[month - 1]} timetable isn't out for every line. Trips marked "Sample" use a recent ${WEEKDAYS[weekday(date)]} instead.` : `The timetable for this day isn't out yet, so these trips use a recent ${WEEKDAYS[weekday(date)]}.`}</p>}
 
-        {trips.length > 0 && (
+        {!ready && <TrainLoader announced />}
+        {ready && trips.length > 0 && (
           <>
-            <LineKey trips={trips} />
             {trips.some((t) => t.place.venue) && <p className="key"><i aria-hidden="true" />Main attraction closed</p>}
             <div className="axis" aria-hidden="true">
               <div>{ticks.map((t) => <span key={t} style={{ left: `${((t - start) / (search.by - start)) * 100}%` }}>{clock(t).replace(':00', '').replace(' AM', 'a').replace(' PM', 'p')}</span>)}</div>
@@ -296,16 +297,17 @@ export default function Planner() {
                 );
               })}
             </ol>
+            <LineKey trips={trips} />
           </>
         )}
-        {loaded && trips.length === 0 && (
+        {ready && trips.length === 0 && (
           <div className="message">
             <h3>{today ? 'No trips left that fit today' : 'No trips fit this day'}</h3>
             <p>{today ? 'Try tomorrow, or a later time home.' : 'Try leaving earlier, getting home later, or allowing a longer ride.'}</p>
             <button className="button" onClick={() => change({ after: 360, by: 1500, max: 0, kind: 'any' })}>Clear the limits</button>
           </div>
         )}
-        {loaded && (later.length > 0 || unfit.length > 0 || stopped.length > 0 || search.all) && (
+        {ready && (later.length > 0 || unfit.length > 0 || stopped.length > 0 || search.all) && (
           <div className="rest">
             {later.length > 0 && <p><strong>Better another month:</strong> {later.map((p) => `${p.name} (${p.monthsLabel})`).join(', ')}.</p>}
             {(later.length > 0 || search.all) && <button className="link" onClick={() => change({ all: !search.all })}>{search.all ? `Only show places that suit ${MONTHS[month - 1]}` : 'Show them anyway'}</button>}
