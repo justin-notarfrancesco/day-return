@@ -14,6 +14,10 @@ Size: S is a small change, M is moderate, L is the big one.
 - [x] **Choosing trains.** Lists show the chosen train and its neighbors, with earlier, later and all trains a click away.
   Changes show their length, trains leaving together are grouped, and phones keep the trip and fare in view.
 
+- [x] **Fixes from ten simulated UX reviews (December 26, 2026).** Trip pages show the round trip first on wide screens too,
+  and can move a day at a time. Lists name the starting station, phone rows use a small photo, filters reset in one click,
+  places left out of the list can be opened, and a day with no trips left links to tomorrow.
+
 ## Still to check
 
 - [ ] **Confirm three venues' hours (S).** Dia Beacon, the New York Botanical Garden and the Bruce Museum are marked
@@ -55,6 +59,11 @@ Size: S is a small change, M is moderate, L is the big one.
 - [ ] **Summer 2027 boat times for Fire Island (S).** Copy them into `src/lib/boats.ts` once they're out, usually in spring.
 - [ ] **Live NYC Ferry times and alerts (M).** It has a public live feed.
 - [ ] **More of Fire Island (M).** The Sayville ferries to Cherry Grove, the Pines and Sailors Haven publish times only as PDFs.
+
+## Ideas from the UX reviews
+
+- [ ] **Add to calendar (S).** Both trains, with the station and the last one home. Test the file on a real iPhone.
+- [ ] **Fares for more than one person (M).** Needs child and senior fares from each operator.
 
 ## Not doing
 

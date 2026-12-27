@@ -7,11 +7,13 @@ export const opened = newYorkNow();
 export const months = monthsFrom(opened.date);
 export const firstDate = suggestDay(yearOf(opened.date), monthOf(opened.date), opened);
 
+const end = months.at(-1)!;
+export const lastDate = toIso(end.year, end.month, daysIn(end.year, end.month));
+
 /** The date in the page's address, or the suggested one if it's missing or out of range. */
 export function dateFrom(q: URLSearchParams): string {
   const date = q.get('date') ?? '';
-  const end = months.at(-1)!;
-  return isIso(date) && date >= opened.date && date <= toIso(end.year, end.month, daysIn(end.year, end.month)) ? date : firstDate;
+  return isIso(date) && date >= opened.date && date <= lastDate ? date : firstDate;
 }
 
 export const scheduleUrl = (railroad: Railroad, date: string) => `/data/schedule?${new URLSearchParams({ railroad, date })}`;

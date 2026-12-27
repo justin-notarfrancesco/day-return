@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { boatsOn, withBoat } from '../lib/boats.ts';
 import { PLACES, titleOf, type Kind, type Place } from '../lib/places.ts';
-import { MONTHS, WEEKDAYS, daysIn, holiday, longDate, monthOf, seasonOf, suggestDay, toIso, weekday } from '../lib/dates.ts';
+import { MONTHS, WEEKDAYS, addDays, daysIn, holiday, longDate, monthOf, seasonOf, suggestDay, toIso, weekday } from '../lib/dates.ts';
 import { fareFor } from '../lib/fares.ts';
 import { photoSet, photoUrl } from '../lib/photos.ts';
 import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railroads.ts';
-import { bestThisMonth, bestTrip, clock, dueOut, duration, everyMinutes, hoursNote, money, ride, statusOf, usable, type Trip } from '../lib/trips.ts';
+import { bestThisMonth, bestTrip, clock, dueOut, duration, everyMinutes, hoursNote, money, ride, statusOf, TERMINALS, usable, type Trip } from '../lib/trips.ts';
 import type { Alert, DayFile, Railroad, ScheduleDay } from '../lib/types.ts';
 import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
 import { LiveLine } from './LiveLine.tsx';
 import { NearEnd } from './NearEnd.tsx';
-import { dateFrom, firstDate, months, opened } from './request.ts';
+import { dateFrom, firstDate, lastDate, months, opened } from './request.ts';
 import { load, loadEarly } from './schedules.ts';
 import { Strip } from './Strip.tsx';
 import { TrainLoader } from './TrainLoader.tsx';
@@ -234,9 +234,11 @@ export default function Planner() {
   if (place) {
     return (
       <TripPage
-        key={place.id + date} heading={heading} place={place} date={date} now={now.minutes} after={after} by={search.by}
+        key={place.id} heading={heading} place={place} date={date} now={now.minutes} after={after} by={search.by}
         service={ready || early ? service[place.railroad] : undefined} loading={!ready && !early} today={today} live={live[place.railroad]} out={search.out} back={search.back}
         choose={(out, back) => change({ out, back })}
+        previous={date > now.date ? () => change({ date: addDays(date, -1), out: '', back: '' }) : undefined}
+        next={date < lastDate ? () => change({ date: addDays(date, 1), out: '', back: '' }) : undefined}
         close={() => change({ to: '', out: '', back: '' }, true)}
       />
     );
@@ -246,6 +248,15 @@ export default function Planner() {
   const days = range(chosen === months[0] ? +opened.date.slice(8) : 1, daysIn(chosen.year, month), 1).map((d) => toIso(chosen.year, month, d));
   // Today's chart starts at this hour, since earlier trains are gone.
   const start = today ? Math.min(Math.max(search.after, Math.floor(now.minutes / 60) * 60), search.by - 60) : search.after;
+  const narrowed = (['after', 'by', 'max', 'kind'] as const).some((k) => search[k] !== defaults[k]);
+  /** Whether clearing the limits could turn up more trips. */
+  const limited = (!today && search.after > AFTER[0]!) || search.by < BY.at(-1)! || search.max > 0 || search.kind !== 'any';
+  /** Places left out of the list, which can still be opened. They share the rows' ids, so closing one returns to it. */
+  const others = (places: Place[], detail?: (p: Place) => string) => (
+    <ul className="others">
+      {places.map((p) => <li key={p.id}><button id={`row-${p.id}`} className="link" onClick={() => change({ to: p.id }, true)}>{p.name}</button>{detail && <span>{detail(p)}</span>}</li>)}
+    </ul>
+  );
   const ticks = range(Math.ceil(start / 60) * 60, Math.floor(search.by / 60) * 60, 60);
 
   return (
@@ -287,7 +298,9 @@ export default function Planner() {
         <div className="results-head">
           <div>
             <h2>{longDate(date)}</h2>
-            <p role="status">{!ready ? <><span className="sr">Loading trains</span>&nbsp;</> : `${trips.length} ${trips.length === 1 ? 'trip fits' : 'trips fit'} your day`}</p>
+            <div className="count"><p role="status">{!ready ? <><span className="sr">Loading trains</span>&nbsp;</> : `${trips.length} ${trips.length === 1 ? 'trip fits' : 'trips fit'} your day`}</p>
+              {narrowed && <button className="link" onClick={() => change({ after: defaults.after, by: defaults.by, max: defaults.max, kind: defaults.kind })}>Reset filters</button>}
+            </div>
           </div>
           <label><span>Sort by</span>
             <select value={search.sort} onChange={(e) => change({ sort: e.target.value as Search['sort'] })}>{Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
@@ -317,12 +330,12 @@ export default function Planner() {
                 return (
                   <li key={t.place.id}>
                     <button id={`row-${t.place.id}`} className="trip" onClick={() => change({ to: t.place.id }, true)}>
-                      <img className="trip-photo" src={photoUrl(t.place.id, 320)} srcSet={photoSet(t.place.id)} sizes="(max-width: 47.99rem) calc(100vw - 2rem), 9rem" width={320} height={213} alt="" loading={i < 3 ? 'eager' : 'lazy'} />
+                      <img className="trip-photo" src={photoUrl(t.place.id, 320)} srcSet={photoSet(t.place.id)} sizes="(max-width: 47.99rem) 5.5rem, 9rem" width={320} height={213} alt="" loading={i < 3 ? 'eager' : 'lazy'} />
                       <span className="trip-name">
                         <strong>{t.place.name}</strong>
                         <span>{t.place.line}</span>
-                        <span>{duration(ride(t.out))} ride{t.out.legs.length > 1 && `, ${t.out.legs.length - 1} ${t.out.legs.length === 2 ? 'change' : 'changes'}`}</span>
-                        {t.place.subway && <span>Every {everyMinutes(service.subway!.trains[t.place.id]!.out, t.out.depart) ?? 'few'} min</span>}
+                        <span>From {TERMINALS[t.out.terminal]}</span>
+                        <span>{duration(ride(t.out))} ride{t.out.legs.length > 1 && `, ${t.out.legs.length - 1} ${t.out.legs.length === 2 ? 'change' : 'changes'}`}{t.place.subway && `, every ${everyMinutes(service.subway!.trains[t.place.id]!.out, t.out.depart) ?? 'few'} min`}</span>
                       </span>
                       <Strip trip={t} date={date} from={start} to={search.by} />
                       <span className="trip-price"><strong>{money(fareFor(t.place, date, t.out, t.back).total)}</strong><span>round trip</span></span>
@@ -345,16 +358,19 @@ export default function Planner() {
         {ready && trips.length === 0 && (
           <div className="message">
             <h3>{today ? 'No trips left that fit today' : 'No trips fit this day'}</h3>
-            <p>{today ? 'Try tomorrow, or a later time home.' : 'Try leaving earlier, getting home later, or allowing a longer ride.'}</p>
-            <button className="button" onClick={() => change({ after: 360, by: 1500, max: 0, kind: 'any' })}>Clear the limits</button>
+            <p>{!today ? 'Try leaving earlier, getting home later, or allowing a longer ride.' : limited ? 'Try tomorrow, or a later time home.' : 'Try tomorrow instead.'}</p>
+            <div className="actions">
+              {today && <button className="button" onClick={() => change({ date: addDays(date, 1) })}>See tomorrow's trips</button>}
+              {limited && <button className={today ? 'button quiet' : 'button'} onClick={() => change({ after: AFTER[0]!, by: BY.at(-1)!, max: 0, kind: 'any' })}>Clear the limits</button>}
+            </div>
           </div>
         )}
         {ready && (later.length > 0 || unfit.length > 0 || stopped.length > 0 || search.all) && (
           <div className="rest">
-            {later.length > 0 && <p><strong>Better another month:</strong> {later.map((p) => `${p.name} (${p.monthsLabel})`).join(', ')}.</p>}
-            {(later.length > 0 || search.all) && <button className="link" onClick={() => change({ all: !search.all })}>{search.all ? `Only show places that suit ${MONTHS[month - 1]}` : 'Show them anyway'}</button>}
-            {stopped.length > 0 && <p><strong>Not running right now:</strong> {stopped.map((p) => p.name).join(', ')}. Service is suspended.</p>}
-            {unfit.length > 0 && trips.length > 0 && <p><strong>Doesn't fit these times:</strong> {unfit.map((p) => p.name).join(', ')}.</p>}
+            {later.length > 0 && <><h3>Better another month</h3>{others(later, (p) => p.monthsLabel)}</>}
+            {(later.length > 0 || search.all) && <button className="link" onClick={() => change({ all: !search.all })}>{search.all ? `Only show places that suit ${MONTHS[month - 1]}` : 'Add them to the list'}</button>}
+            {stopped.length > 0 && <><h3>Not running right now</h3><p>Service is suspended.</p>{others(stopped)}</>}
+            {unfit.length > 0 && trips.length > 0 && <><h3>{search.max ? "Doesn't fit these times or ride length" : "Doesn't fit these times"}</h3>{others(unfit)}</>}
           </div>
         )}
       </section>
