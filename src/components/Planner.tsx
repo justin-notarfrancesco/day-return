@@ -27,6 +27,8 @@ const RIDES = [0, 60, 90, 120, 180];
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
 const AFTER = range(360, 720, 30);
 const BY = range(960, 1500, 30);
+/** A time without its zeros, like 8 AM. */
+const hour = (t: number) => clock(t).replace(':00', '');
 
 interface Search {
   date: string;
@@ -97,6 +99,8 @@ export default function Planner() {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [count, setCount] = useState(BATCH);
+  /** Phones keep the filters folded until someone asks for them. */
+  const [filtering, setFiltering] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const openedRow = useRef('');
 
@@ -259,7 +263,11 @@ export default function Planner() {
             pick: () => change({ date: iso }), soon: () => loadEarly(iso),
           };
         })} />
-        <div className="filters">
+        <button type="button" className="filters-toggle" aria-expanded={filtering} aria-controls="filters" onClick={() => setFiltering(!filtering)}>
+          <span>{hour(search.after)} to {hour(search.by)} · {search.max ? `Up to ${duration(search.max)}` : 'Any ride'} · {KINDS.find(([k]) => k === search.kind)![1]}</span>
+          <strong>{filtering ? 'Done' : 'Change'}</strong>
+        </button>
+        <div className="filters" id="filters" data-open={filtering || undefined}>
           <label>Leave after
             <select value={search.after} onChange={(e) => change({ after: +e.target.value })}>{AFTER.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select>
           </label>
@@ -281,7 +289,7 @@ export default function Planner() {
             <h2>{longDate(date)}</h2>
             <p role="status">{!ready ? <><span className="sr">Loading trains</span>&nbsp;</> : `${trips.length} ${trips.length === 1 ? 'trip fits' : 'trips fit'} your day`}</p>
           </div>
-          <label>Sort by
+          <label><span>Sort by</span>
             <select value={search.sort} onChange={(e) => change({ sort: e.target.value as Search['sort'] })}>{Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
           </label>
         </div>

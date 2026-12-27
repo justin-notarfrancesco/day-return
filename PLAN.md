@@ -28,10 +28,11 @@ Size: S is a small change, M is moderate, L is the big one.
 - [ ] **Add fares (M).** From NJ Transit's own fare source, which still has to be found.
 - [ ] **Add live times (M).** Needs the account above.
 
-## 4. Getting to the trips sooner
+## 4. Phones
 
-- [ ] **Compact filters on phones (M).** Low priority. About 720 px of controls come before the first trip.
-  Done when: the filters fold into one summary line with a Change button, and Sort sits beside the trip count.
+- [x] **Compact filters.** The filters fold into one summary line with a Change button, and Sort sits beside the trip count.
+- [x] **The round trip first.** On trip pages, times, fare and trains come before things to do and station details.
+- [x] **One bar at the bottom.** It holds the chosen times, the fare and the ticket link, in place of a second chart.
 
 ## 5. The memorable part
 

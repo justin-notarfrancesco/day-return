@@ -80,6 +80,22 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
   }
 
   const photo = PHOTOS[place.id]!;
+  const todo = (
+    <div className="todo">
+      <h2>What to do</h2>
+      <ul>{place.todo.map((t) => <li key={t}>{t}</li>)}</ul>
+    </div>
+  );
+  const details = (
+    <>
+      <dl>
+        <div><dt>{place.boat ? 'Getting to the boat' : place.railroad === 'ferry' ? 'From the landing' : 'From the station'}</dt><dd>{place.walk}</dd></div>
+        <div><dt>Best time to go</dt><dd>{place.monthsLabel}</dd></div>
+        {note && <div><dt>In {MONTHS[month - 1]}</dt><dd>{note}</dd></div>}
+      </dl>
+      <a href={place.link.url}>{place.link.label}</a>
+    </>
+  );
   const top = (
     <>
       <button className="link back" onClick={close}>All trips</button>
@@ -94,22 +110,16 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
             <img key={place.id} src={photoUrl(place.id, 640)} srcSet={photoSet(place.id)} sizes="(max-width: 63.99rem) calc(100vw - 2rem), 34rem" width={1280} height={853} alt={photo.alt} fetchPriority="high" />
             <figcaption>Photo: <a href={photo.page}>{photo.by}</a>, <a href={photo.licenseUrl}>{photo.license}</a>, cropped</figcaption>
           </figure>
-          <div className="todo">
-            <h2>What to do</h2>
-            <ul>{place.todo.map((t) => <li key={t}>{t}</li>)}</ul>
-          </div>
+          {wide && todo}
         </div>
-        <dl>
-          <div><dt>{place.boat ? 'Getting to the boat' : place.railroad === 'ferry' ? 'From the landing' : 'From the station'}</dt><dd>{place.walk}</dd></div>
-          <div><dt>Best time to go</dt><dd>{place.monthsLabel}</dd></div>
-          {note && <div><dt>In {MONTHS[month - 1]}</dt><dd>{note}</dd></div>}
-        </dl>
-        <a href={place.link.url}>{place.link.label}</a>
+        {wide && details}
       </header>
       {offSeason && <p className="notice">{MONTHS[month - 1]} isn't the best time for {place.name}. Best from {place.monthsLabel.replace(' to ', ' through ')}.</p>}
       {hours?.warn && <p className="notice">{hours.text}</p>}
     </>
   );
+  /** Narrow screens put the round trip first, and the place's details after it. */
+  const about = !wide && <section className="about" aria-label={`About ${place.name}`}>{todo}{details}</section>;
   const news = alerts.length > 0 && (
     <section className="alerts" aria-label="Service alerts">
       <h2>From the MTA</h2>
@@ -139,6 +149,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
         <div className="message" role="status">
           {loading ? <TrainLoader /> : <><h2>No round trip works {today ? 'for the rest of today' : `on ${longDate(date)}`}</h2><p>{place.boat && !boat ? `We don't have a boat timetable for this time of year. Check with ${place.boat.operator}.` : `Go back and try another day${today ? '' : ' or an earlier start'}.`}</p></>}
         </div>
+        {about}
       </article>
     );
   }
@@ -176,12 +187,11 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
 
   const actions = (
     <div className="actions">
-      <a className="button" href={buy.url}>{buy.label}</a>
+      {wide && <a className="button" href={buy.url}>{buy.label}</a>}
       <button className="button quiet" onClick={share}>Share this trip</button>
       <span role="status">{shared}</span>
     </div>
   );
-  const strip = <Strip trip={{ place, out, back, stay }} date={date} from={from} to={to} />;
   const list = { date, now: today ? now : undefined };
 
   return (
@@ -196,7 +206,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
           {place.subway && !service!.sample && date > addDays(newYorkNow().date, 7) && <p className="notice">Planned track work isn't in these times yet. It's usually added about a week ahead, so check again closer to the day.</p>}
           {!outLeft && trouble('out', out, outs, pickOut)}
           {trouble('home', back, returns, pickBack)}
-          {!broken && strip}
+          {!broken && <Strip trip={{ place, out, back, stay }} date={date} from={from} to={to} />}
           {!broken && <dl className="facts">
             <div><dt>Time there</dt><dd>{duration(stay)}{hours && !hours.warn && <small>{hours.text}{place.venue!.varies && ' Hours can change by season.'}</small>}</dd></div>
             <div><dt>Fare for one adult</dt><dd>{money(fare.total)}<small>{fare.dayPass ? `Day Pass${fare.boat ? ` ${money(fare.total - fare.boat)}` : ''}, cheaper than two tickets` : `${money(fare.out)} out, ${money(fare.back)} back`}{fare.boat && `, plus ${money(fare.boat)} for a round trip on the boat`}</small></dd></div>
@@ -207,11 +217,6 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
           {news}
         </div>
         <div className="choices">
-          {!wide && (
-            <div className="trip-bar">
-              {broken ? <strong className="late">{out.problem ? `${Ride} out: ${statusOf(out)!.text}` : `${Ride} home: ${statusOf(back)!.text}`}</strong> : <>{strip}<strong>{money(fare.total)}</strong></>}
-            </div>
-          )}
           {place.subway ? (
             <>
               <TimePicker name="Train out" from={TERMINALS[out.terminal]} line={place.line} journeys={outs} chosen={out} pick={pickOut} />
@@ -226,6 +231,16 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
         </div>
         {!wide && actions}
       </section>
+      {about}
+      {!wide && (
+        <div className="trip-bar" role="group" aria-label="Your trip">
+          <p>
+            {broken ? <strong className="late">{out.problem ? `${Ride} out: ${statusOf(out)!.text}` : `${Ride} home: ${statusOf(back)!.text}`}</strong>
+            : <><strong>{clock(out.depart)} to {clock(back.arrive)}</strong><span>{money(fare.total)}, {duration(stay)} there</span></>}
+          </p>
+          <a className="button" href={buy.url} aria-label={`${buy.short}: ${buy.label}`}>{buy.short}</a>
+        </div>
+      )}
     </article>
   );
 }
