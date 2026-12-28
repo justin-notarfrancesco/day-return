@@ -55,21 +55,29 @@ npm run build
 
 ### Live times
 
-For trips today, the page asks `/data/live` for Metro-North and the LIRR every 30 seconds while it's on screen.
-NJ Transit trips show scheduled times until its developer account is approved.
+For trips today, the page asks `/data/live` for Metro-North, the LIRR and NJ Transit every 30 seconds while it's on screen.
 
-- `src/lib/live/feed.ts` reads the MTA's live train times and service alerts, and matches trains by
+- `src/lib/live/feed.ts` reads the railroads' live train times and service alerts, and matches trains by
   the number riders see.
 - `src/lib/live/apply.ts` puts the live times on the day's full timetable and
   finds the trips again. A canceled express brings up the slower train behind it, and connections use
   real times.
-- `src/lib/live/fetch.ts` shares one answer between visitors for 15 seconds, and refuses data more
+- `src/lib/live/fetch.ts` shares one answer between visitors for 15 seconds (30 for NJ Transit), and refuses data more
   than 3 minutes old.
 - A suspension alert overrides the train feed, which can still list those trains as normal.
 - The LIRR replaces a changed train by canceling 450 and adding 450X. The site treats that as the 450.
 - If live times stop, the page says so and goes back to scheduled ones.
 
-`src/lib/live/fixtures` holds the MTA's real feeds from December 24, 2026, when trees were down.
+NJ Transit works a little differently:
+
+- It needs a login: `NJT_USERNAME` and `NJT_PASSWORD`, in `.env.local` on your own computer and in the project's settings on Vercel.
+- The login gets a token, and an account can only make about 10 a day. `src/lib/live/njt.ts` keeps one in the private
+  Blob store for every server to share, replaces it when it stops working, and stops at 8 a day.
+- Alerts stay active for 24 hours, so one about a single train is dropped the next day, when another train has its number.
+- It doesn't mark suspensions in a way the site can read. The alert shows on trip pages, but trains only count as canceled
+  when the train feed says so.
+
+`src/lib/live/fixtures` holds real feeds: the MTA's from December 24, 2026, when trees were down, and NJ Transit's from December 28.
 
 The month starts on the current one, and places that don't suit it are left out unless you ask.
 

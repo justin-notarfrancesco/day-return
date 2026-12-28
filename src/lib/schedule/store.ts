@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { get, put } from '@vercel/blob';
 import type { Railroad } from '../types.ts';
@@ -17,26 +18,31 @@ export interface Saved extends Timetable {
 /** One file per railroad, replaced whole, so its dates and trips always match. */
 const path = (railroad: Railroad) => `schedules/${railroad}.json.gz`;
 const online = () => !!process.env.VERCEL;
-const local = (railroad: Railroad) => `.cache/${path(railroad)}`;
+
+/** Reads a file from the private store, or from `.cache` on your own computer. */
+export async function readStored(name: string): Promise<Uint8Array | undefined> {
+  if (online()) {
+    const found = await get(name, { access: 'private', useCache: false });
+    if (found?.statusCode !== 200) return;
+    return new Uint8Array(await new Response(found.stream).arrayBuffer());
+  }
+  try { return await readFile(`.cache/${name}`); } catch { return; }
+}
+
+export async function writeStored(name: string, file: Buffer, contentType: string): Promise<void> {
+  if (online()) {
+    await put(name, file, { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType });
+  } else {
+    await mkdir(dirname(`.cache/${name}`), { recursive: true });
+    await writeFile(`.cache/${name}`, file, { mode: 0o600 });
+  }
+}
 
 export async function readSaved(railroad: Railroad): Promise<Saved | undefined> {
-  let file: Uint8Array;
-  if (online()) {
-    const found = await get(path(railroad), { access: 'private', useCache: false });
-    if (found?.statusCode !== 200) return;
-    file = new Uint8Array(await new Response(found.stream).arrayBuffer());
-  } else {
-    try { file = await readFile(local(railroad)); } catch { return; }
-  }
-  return JSON.parse(gunzipSync(file).toString());
+  const file = await readStored(path(railroad));
+  return file && JSON.parse(gunzipSync(file).toString());
 }
 
 export async function writeSaved(railroad: Railroad, saved: Saved): Promise<void> {
-  const file = gzipSync(JSON.stringify(saved));
-  if (online()) {
-    await put(path(railroad), file, { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'application/gzip' });
-  } else {
-    await mkdir('.cache/schedules', { recursive: true });
-    await writeFile(local(railroad), file);
-  }
+  await writeStored(path(railroad), gzipSync(JSON.stringify(saved)), 'application/gzip');
 }

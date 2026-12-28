@@ -123,7 +123,8 @@ export function explain(j: Journey): string {
   return partial ? `${name} isn't running all the way to ${train.to}.` : `${name} is canceled.`;
 }
 
-/** Alerts for a place: the ones about its line, unless they're only about stations you don't use. */
-export function alertsFor(alerts: Alert[] | undefined, routes: string[], stops: string[]): Alert[] {
-  return (alerts ?? []).filter((a) => a.where.some((w) => routes.includes(w.route) && (!w.stop || stops.includes(w.stop))));
+/** Alerts for a place: the ones about its line, unless they're only about stations or trains you don't use. */
+export function alertsFor(alerts: Alert[] | undefined, routes: string[], legs: Leg[]): Alert[] {
+  const stops = legs.flatMap((l) => l.stops);
+  return (alerts ?? []).filter((a) => (!a.train || legs.some((l) => l.train === a.train)) && a.where.some((w) => routes.includes(w.route) && (!w.stop || stops.includes(w.stop))));
 }

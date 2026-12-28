@@ -26,11 +26,11 @@ Size: S is a small change, M is moderate, L is the big one.
 
 ## 3. NJ Transit (next)
 
-- [ ] **Justin reads and accepts the developer terms** at https://developer.njtransit.com/terms/ and registers for live data.
+- [x] **Developer account** for live data, approved December 28, 2026.
 - [ ] **Add the schedules (M).** Public file: https://www.njtransit.com/rail_data.zip. On December 24, 2026 it ran through May 30, 2027.
   The terms let us host a copy, limit us to 100,000 requests a day, and don't let us suggest the data is accurate or that NJ Transit licensed the site.
 - [ ] **Add fares (M).** From NJ Transit's own fare source, which still has to be found.
-- [ ] **Add live times (M).** Needs the account above.
+- [x] **Add live times and alerts (M).**
 
 ## 4. Phones
 
@@ -76,6 +76,6 @@ Size: S is a small change, M is moderate, L is the big one.
 
 ## NJ Transit
 
-- **Done:** schedules, fares and four places (Princeton, Red Bank, Asbury Park, Point Pleasant Beach). Trips today are marked "Scheduled".
-- **Waiting on account approval:** live times and alerts. Keep the login in `.env.local`, never in the code.
+- **Done:** schedules, fares and four places (Princeton, Red Bank, Asbury Park, Point Pleasant Beach). Live times and alerts for trips today.
+- **To confirm:** live times for trains that leave after midnight, checked late one evening. Keep the login in `.env.local` and Vercel, never in the code.
 - **To confirm:** the walk from Princeton station to the art museum (about 10 minutes is an estimate).

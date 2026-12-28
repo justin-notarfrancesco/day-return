@@ -1,6 +1,6 @@
 export type Railroad = 'mnr' | 'lirr' | 'njt' | 'subway' | 'ferry';
-/** Railroads whose live times we can read. NJ Transit joins once its developer account is approved. */
-export type LiveRailroad = Exclude<Railroad, 'njt' | 'subway' | 'ferry'>;
+/** Railroads whose live times we can read. */
+export type LiveRailroad = Exclude<Railroad, 'subway' | 'ferry'>;
 /** Where trips start. Herald Square is a block from Penn Station. */
 export type Terminal = 'gct' | 'penn' | 'herald' | 'pier11';
 
@@ -81,6 +81,8 @@ export interface Alert {
   detail?: string;
   /** It hasn't started yet, but will today. */
   later?: boolean;
+  /** The one train it's about, when the railroad says. */
+  train?: string;
   /** Lines it applies to. With a stop, it only matters at that stop. */
   where: { route: string; stop?: string }[];
 }

@@ -4,11 +4,8 @@ import { unzipSync, strFromU8 } from 'fflate';
 import type { Train } from '../router.ts';
 import { addDays, newYorkNow, weekday } from '../dates.ts';
 import { DAY, NIGHT, solveDay } from '../solve.ts';
-import { hasLive } from '../railroads.ts';
+import { hasLive, NJT_ROUTES } from '../railroads.ts';
 import type { DayFile, Network, Railroad } from '../types.ts';
-
-/** NJ Transit's file also has light rail and lines we don't use: keep the Northeast Corridor, Coast Line and Princeton shuttle. */
-const NJT_ROUTES = new Set(['10', '11', '12', '15']);
 
 /**
  * NYC Ferry's file repeats the current timetable to the end of next year, but the boats change with the

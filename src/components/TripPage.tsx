@@ -69,7 +69,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
   const offSeason = !place.months.includes(month);
   const note = place.notes[seasonOf(month)];
   const hours = out && back && hoursNote({ place, out, back }, date);
-  const alerts = alertsFor(service?.alerts, place.routes, [out, back].flatMap((j) => j?.legs.flatMap((l) => l.stops) ?? []));
+  const alerts = alertsFor(service?.alerts, place.routes, [out, back].flatMap((j) => j?.legs ?? []));
 
   async function share() {
     const url = new URL(location.href);
@@ -131,7 +131,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
   const about = <section className="about" aria-label={`About ${place.name}`}>{todo}<div className="details">{details}</div></section>;
   const news = alerts.length > 0 && (
     <section className="alerts" aria-label="Service alerts">
-      <h2>From the MTA</h2>
+      <h2>From {place.railroad === 'njt' ? 'NJ Transit' : 'the MTA'}</h2>
       <ul>
         {alerts.map((a) => (
           <li key={a.title}>

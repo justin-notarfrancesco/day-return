@@ -21,13 +21,24 @@ export function liveTrains(network: Network, updates: TrainUpdate[], date: strin
   const trains = fromNetwork(network).map((train) => {
     const update = byId.get(train.id);
     byId.delete(train.id);
-    return update ? applyUpdate(train, update, start) : train;
+    return update && sameRun(train, update, start) ? applyUpdate(train, update, start) : train;
   });
   for (const [id, update] of byId) {
     const extra = update.added && !update.canceled && addedTrain(id, update, start);
     if (extra) trains.push(extra);
   }
   return trains;
+}
+
+/** Numbers repeat every day, so times this far from the schedule belong to another day's train. */
+const OTHER_DAY = 12 * 60;
+function sameRun(train: Train, update: TrainUpdate, start: number): boolean {
+  for (const u of update.stops) {
+    const time = u.depart ?? u.arrive;
+    const stop = train.stops.find((s) => s.stop === u.stop);
+    if (time !== undefined && stop) return Math.abs((time - start) / 60 - stop.depart) < OTHER_DAY;
+  }
+  return true;
 }
 
 function applyUpdate(train: Train, update: TrainUpdate, start: number): Train {

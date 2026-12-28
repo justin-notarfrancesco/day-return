@@ -6,9 +6,9 @@ import { ALL_RAILROADS, hasLive } from './railroads.ts';
 const place = (id: string) => PLACES.find((p) => p.id === id)!;
 
 describe('NJ Transit', () => {
-  it('has schedules but no live times yet', () => {
+  it('has schedules and live times', () => {
     expect(ALL_RAILROADS).toContain('njt');
-    expect(hasLive('njt')).toBe(false);
+    expect(hasLive('njt')).toBe(true);
   });
   it("uses the Princeton museum's own hours", () => {
     const venue = place('princeton').venue!;

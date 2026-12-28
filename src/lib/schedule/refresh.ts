@@ -19,7 +19,7 @@ const FEEDS: Record<Railroad, string> = {
 const PATIENCE = 240_000;
 
 /** Raise this when the way trips are worked out changes. A new place changes its railroad's version by itself. */
-const RULES = 1;
+const RULES = 2;
 const versionOf = (railroad: Railroad) => createHash('sha256').update(JSON.stringify([
   RULES, TERMINAL_STOPS[railroad], PLACES.filter((p) => p.railroad === railroad).map((p) => [p.id, p.stopId, p.subway]),
 ])).digest('hex').slice(0, 10);
