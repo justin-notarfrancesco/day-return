@@ -79,6 +79,28 @@ NJ Transit works a little differently:
 
 `src/lib/live/fixtures` holds real feeds: the MTA's from December 24, 2026, when trees were down, and NJ Transit's from December 28.
 
+### Who uses it
+
+[Vercel Web Analytics](https://vercel.com/justin-notarfrancesco-projects/day-return/analytics) counts visits without cookies.
+The site is one page and the free plan has no custom events, so `src/components/analytics.ts` reports each step as a page view,
+at most once per page load. Compare the **Visitors** column, not page views:
+
+| Page | What happened |
+| --- | --- |
+| `/` | Someone opened the site for the first time, or again on that first day |
+| `/returning` | Someone came back on a later day, in the same browser |
+| `/planned` | Changed the day, filters or sorting on the list |
+| `/trip/beacon` | Opened a place |
+| `/times` | Picked a different train or boat |
+| `/tickets/beacon` | Followed the ticket link, which for the subway and ferries explains how to pay |
+| `/share` | Pressed Share |
+| `/from-share` | Arrived from a shared link |
+
+- Open the site once with `?count=off` in each of your own browsers, so your visits don't count. `?count=on` undoes it.
+- The free plan keeps one month, so write the numbers down monthly. It allows 50,000 views a month across all your Vercel projects.
+- Vercel forgets who a visitor is after 24 hours, so someone who comes on three days can count three times.
+- Dates, times and filters people choose are never sent.
+
 The month starts on the current one, and places that don't suit it are left out unless you ask.
 
 ## Still to check

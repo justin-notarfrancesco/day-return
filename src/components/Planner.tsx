@@ -7,6 +7,7 @@ import { photoSet, photoUrl } from '../lib/photos.ts';
 import { ALL_RAILROADS, hasLive, LIVE_RAILROADS, RAILROADS } from '../lib/railroads.ts';
 import { bestThisMonth, bestTrip, clock, dueOut, duration, everyMinutes, hoursNote, money, ride, statusOf, TERMINALS, usable, type Trip } from '../lib/trips.ts';
 import type { Alert, DayFile, Railroad, ScheduleDay } from '../lib/types.ts';
+import { startAnalytics, viewed } from './analytics.ts';
 import { ButtonRow } from './ButtonRow.tsx';
 import { LineKey } from './LineKey.tsx';
 import { LiveLine } from './LiveLine.tsx';
@@ -90,6 +91,8 @@ interface Loaded {
   service: Partial<Record<Railroad, Service>>;
 }
 
+startAnalytics();
+
 export default function Planner() {
   const [search, setSearch] = useState(read);
   const now = useNow();
@@ -116,6 +119,7 @@ export default function Planner() {
   const change = (next: Partial<Search>, push = false) => {
     const merged = { ...search, ...next };
     write(merged, push);
+    if (!search.to && !next.to) viewed('/planned');
     setSearch(merged);
   };
 
@@ -127,6 +131,7 @@ export default function Planner() {
 
   useEffect(() => { document.documentElement.dataset.season = season; }, [season]);
   useEffect(() => { document.documentElement.dataset.view = place ? 'place' : 'list'; }, [place]);
+  useEffect(() => { if (place) viewed(`/trip/${place.id}`); }, [place]);
   useEffect(() => { document.title = place ? `${titleOf(place)} | Day Return` : 'Day Return: day trips from New York by train and ferry'; }, [place]);
   useEffect(() => {
     // Coming back from a trip returns keyboard users to the row they opened.
@@ -236,7 +241,7 @@ export default function Planner() {
       <TripPage
         key={place.id} heading={heading} place={place} date={date} now={now.minutes} after={after} by={search.by}
         service={ready || early ? service[place.railroad] : undefined} loading={!ready && !early} today={today} live={live[place.railroad]} out={search.out} back={search.back}
-        choose={(out, back) => change({ out, back })}
+        choose={(out, back) => { change({ out, back }); viewed('/times'); }}
         previous={date > now.date ? () => change({ date: addDays(date, -1), out: '', back: '' }) : undefined}
         next={date < lastDate ? () => change({ date: addDays(date, 1), out: '', back: '' }) : undefined}
         close={() => change({ to: '', out: '', back: '' }, true)}

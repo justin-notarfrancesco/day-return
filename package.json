@@ -18,6 +18,7 @@
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-semi-condensed": "^5.3.1",
     "@fontsource/damion": "^5.3.1",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^3.0.1",
     "@vercel/schedules": "^0.1.0",
     "astro": "^7.5.3",

@@ -7,6 +7,7 @@ import { PHOTOS, photoSet, photoUrl } from '../lib/photos.ts';
 import { hasLive, RAILROADS } from '../lib/railroads.ts';
 import { alertsFor, bestTrip, clock, dueOut, duration, everyMinutes, explain, hoursNote, keyOf, lastBack, money, statusOf, TERMINALS } from '../lib/trips.ts';
 import type { Journey } from '../lib/types.ts';
+import { SHARED, viewed } from './analytics.ts';
 import { LiveLine } from './LiveLine.tsx';
 import type { Service } from './Planner.tsx';
 import { Strip } from './Strip.tsx';
@@ -71,8 +72,12 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
   const hours = out && back && hoursNote({ place, out, back }, date);
   const alerts = alertsFor(service?.alerts, place.routes, [out, back].flatMap((j) => j?.legs ?? []));
 
+  const buying = () => viewed(`/tickets/${place.id}`);
+
   async function share() {
+    viewed('/share');
     const url = new URL(location.href);
+    url.searchParams.set(SHARED, '1');
     // Name the chosen trains, so the link still shows them if the suggested ones change.
     if (out && back) { url.searchParams.set('out', keyOf(out)); url.searchParams.set('back', keyOf(back)); }
     try {
@@ -196,7 +201,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
 
   const actions = (
     <div className="actions">
-      {wide && <a className="button" href={buy.url}>{buy.label}</a>}
+      {wide && <a className="button" href={buy.url} onClick={buying}>{buy.label}</a>}
       <button className="button quiet" onClick={share}>Share this trip</button>
       <span role="status">{shared}</span>
     </div>
@@ -246,7 +251,7 @@ export function TripPage({ heading, place, date, today, now, after, by, service,
             {broken ? <strong className="late">{out.problem ? `${Ride} out: ${statusOf(out)!.text}` : `${Ride} home: ${statusOf(back)!.text}`}</strong>
             : <><strong>{clock(out.depart)} to {clock(back.arrive)}</strong><span>{money(fare.total)}, {duration(stay)} there</span></>}
           </p>
-          <a className="button" href={buy.url} aria-label={`${buy.short}: ${buy.label}`}>{buy.short}</a>
+          <a className="button" href={buy.url} onClick={buying} aria-label={`${buy.short}: ${buy.label}`}>{buy.short}</a>
         </div>
       )}
     </article>
